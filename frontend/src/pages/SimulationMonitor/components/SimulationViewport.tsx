@@ -1,4 +1,11 @@
-import { useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+} from 'react';
 import type {
   EdgeClientNode,
   NodeColorVariant,
@@ -24,16 +31,26 @@ interface SimulationViewportProps {
   onResetView: () => void;
 }
 
+const BASE_W = 1200;
+const BASE_H = 680;
 const CENTER_X = 600;
 const CENTER_Y = 340;
 const ISO_X = 72;
 const ISO_Y = 41;
-const GRID_HALF = 16;
 
 function toIso(gx: number, gy: number) {
   return {
     x: CENTER_X + (gx - gy) * ISO_X,
     y: CENTER_Y + (gx + gy) * ISO_Y,
+  };
+}
+
+function rawFromIso(svgX: number, svgY: number) {
+  const dx = (svgX - CENTER_X) / ISO_X;
+  const dy = (svgY - CENTER_Y) / ISO_Y;
+  return {
+    gx: (dx + dy) / 2,
+    gy: (dy - dx) / 2,
   };
 }
 
@@ -113,13 +130,85 @@ export function SimulationViewport({
   onResetView,
 }: SimulationViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [viewportSize, setViewportSize] = useState({ width: BASE_W, height: BASE_H });
   const [isPanMode, setIsPanMode] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setViewportSize({ width: rect.width, height: rect.height });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isDragging) return;
+    const handleWindowPointerUp = () => {
+      setIsDragging(false);
+      dragOriginRef.current = null;
+    };
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    return () => window.removeEventListener('pointerup', handleWindowPointerUp);
+  }, [isDragging]);
+
+  const visibleGridBounds = useMemo(() => {
+    const baseScale = Math.min(viewportSize.width / BASE_W, viewportSize.height / BASE_H) || 1;
+    const effectiveScale = baseScale * zoom;
+
+    const camSvgX = CENTER_X - pan.x / effectiveScale;
+    const camSvgY = CENTER_Y - pan.y / effectiveScale;
+    const halfSvgW = viewportSize.width / 2 / effectiveScale;
+    const halfSvgH = viewportSize.height / 2 / effectiveScale;
+
+    const corners = [
+      rawFromIso(camSvgX - halfSvgW, camSvgY - halfSvgH),
+      rawFromIso(camSvgX + halfSvgW, camSvgY - halfSvgH),
+      rawFromIso(camSvgX + halfSvgW, camSvgY + halfSvgH),
+      rawFromIso(camSvgX - halfSvgW, camSvgY + halfSvgH),
+    ];
+
+    const gxVals = corners.map((c) => c.gx);
+    const gyVals = corners.map((c) => c.gy);
+
+    const margin = 4;
+    return {
+      camSvgX,
+      camSvgY,
+      halfSvgW,
+      halfSvgH,
+      minGx: Math.floor(Math.min(...gxVals)) - margin,
+      maxGx: Math.ceil(Math.max(...gxVals)) + margin,
+      minGy: Math.floor(Math.min(...gyVals)) - margin,
+      maxGy: Math.ceil(Math.max(...gyVals)) + margin,
+    };
+  }, [viewportSize.width, viewportSize.height, pan.x, pan.y, zoom]);
+
+  const gxIndices = useMemo(() => {
+    const arr: number[] = [];
+    for (let i = visibleGridBounds.minGx; i <= visibleGridBounds.maxGx; i += 1) {
+      arr.push(i);
+    }
+    return arr;
+  }, [visibleGridBounds.minGx, visibleGridBounds.maxGx]);
+
+  const gyIndices = useMemo(() => {
+    const arr: number[] = [];
+    for (let j = visibleGridBounds.minGy; j <= visibleGridBounds.maxGy; j += 1) {
+      arr.push(j);
+    }
+    return arr;
+  }, [visibleGridBounds.minGy, visibleGridBounds.maxGy]);
+
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (!isPanMode) return;
+    if (!isPanMode && e.button !== 1) return;
     if ((e.target as HTMLElement).closest('button, .sim-iso-node-group')) return;
     setIsDragging(true);
     dragOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
@@ -162,7 +251,6 @@ export function SimulationViewport({
     }
   };
 
-  const gridIndices = Array.from({ length: GRID_HALF * 2 + 1 }, (_, i) => i - GRID_HALF);
   const serverCenter = toIso(0, 0);
   const isPlaying = playbackStatus === 'playing';
   const pulseDuration = `${(2.4 / speed).toFixed(2)}s`;
@@ -176,7 +264,6 @@ export function SimulationViewport({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
       onWheel={handleWheel}
       aria-label="Không gian mô phỏng Federated Learning 3D"
     >
@@ -315,20 +402,33 @@ export function SimulationViewport({
         className="sim-iso-stage"
         style={{
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          transition: isDragging ? 'none' : undefined,
         }}
       >
-        <svg viewBox="0 0 1200 680" className="sim-iso-svg" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox={`0 0 ${BASE_W} ${BASE_H}`} className="sim-iso-svg" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            {/* Làm mờ nhẹ ở viền xa để lưới rộng toàn màn hình trông tự nhiên */}
             <radialGradient id="iso-grid-fade" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-              <stop offset="68%" stopColor="#FFFFFF" stopOpacity="0.92" />
-              <stop offset="92%" stopColor="#FFFFFF" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="82%" stopColor="#FFFFFF" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.28" />
             </radialGradient>
 
-            <mask id="iso-grid-mask">
-              <ellipse cx={CENTER_X} cy={CENTER_Y} rx="780" ry="460" fill="url(#iso-grid-fade)" />
+            {/* Mở rộng vùng clip của mask theo đúng kích thước tầm nhìn thực tế */}
+            <mask
+              id="iso-grid-mask"
+              maskUnits="userSpaceOnUse"
+              x={visibleGridBounds.camSvgX - visibleGridBounds.halfSvgW * 2}
+              y={visibleGridBounds.camSvgY - visibleGridBounds.halfSvgH * 2}
+              width={visibleGridBounds.halfSvgW * 4}
+              height={visibleGridBounds.halfSvgH * 4}
+            >
+              <ellipse
+                cx={visibleGridBounds.camSvgX}
+                cy={visibleGridBounds.camSvgY}
+                rx={visibleGridBounds.halfSvgW * 1.6}
+                ry={visibleGridBounds.halfSvgH * 1.6}
+                fill="url(#iso-grid-fade)"
+              />
             </mask>
 
             <radialGradient id="server-aura" cx="50%" cy="50%" r="50%">
@@ -372,37 +472,47 @@ export function SimulationViewport({
             </filter>
           </defs>
 
-          {/* 1. Lưới mặt phẳng đẳng cự mở rộng toàn không gian */}
+          {/* 1. Lưới mặt phẳng đẳng cự mở rộng theo vùng tầm nhìn */}
           <g className="sim-iso-grid" mask="url(#iso-grid-mask)">
-            {gridIndices.map((idx) => {
-              const uStart = toIso(idx, -GRID_HALF);
-              const uEnd = toIso(idx, GRID_HALF);
-              const vStart = toIso(-GRID_HALF, idx);
-              const vEnd = toIso(GRID_HALF, idx);
-              const isMajor = idx % 4 === 0;
+            {gxIndices.map((gx) => {
+              const start = toIso(gx, visibleGridBounds.minGy);
+              const end = toIso(gx, visibleGridBounds.maxGy);
+              const isMajor = gx % 4 === 0;
               const strokeColor = isMajor
                 ? 'rgba(199, 206, 238, 0.28)'
                 : 'rgba(199, 206, 238, 0.14)';
 
               return (
-                <g key={idx}>
-                  <line
-                    x1={uStart.x}
-                    y1={uStart.y}
-                    x2={uEnd.x}
-                    y2={uEnd.y}
-                    stroke={strokeColor}
-                    strokeWidth={isMajor ? '1.15' : '0.95'}
-                  />
-                  <line
-                    x1={vStart.x}
-                    y1={vStart.y}
-                    x2={vEnd.x}
-                    y2={vEnd.y}
-                    stroke={strokeColor}
-                    strokeWidth={isMajor ? '1.15' : '0.95'}
-                  />
-                </g>
+                <line
+                  key={`gx-${gx}`}
+                  x1={start.x}
+                  y1={start.y}
+                  x2={end.x}
+                  y2={end.y}
+                  stroke={strokeColor}
+                  strokeWidth={isMajor ? '1.15' : '0.95'}
+                />
+              );
+            })}
+
+            {gyIndices.map((gy) => {
+              const start = toIso(visibleGridBounds.minGx, gy);
+              const end = toIso(visibleGridBounds.maxGx, gy);
+              const isMajor = gy % 4 === 0;
+              const strokeColor = isMajor
+                ? 'rgba(199, 206, 238, 0.28)'
+                : 'rgba(199, 206, 238, 0.14)';
+
+              return (
+                <line
+                  key={`gy-${gy}`}
+                  x1={start.x}
+                  y1={start.y}
+                  x2={end.x}
+                  y2={end.y}
+                  stroke={strokeColor}
+                  strokeWidth={isMajor ? '1.15' : '0.95'}
+                />
               );
             })}
           </g>

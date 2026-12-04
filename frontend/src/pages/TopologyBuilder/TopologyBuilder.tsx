@@ -1,9 +1,11 @@
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
   type DragEvent,
   type PointerEvent,
+  type RefObject,
   type WheelEvent,
 } from 'react';
 import type {
@@ -274,12 +276,12 @@ const INITIAL_BUILDER_LINKS: BuilderLink[] = INITIAL_BUILDER_NODES.filter(
   packetLossPct: n.deviceType === 'iot' ? 1.8 : 0.3,
 }));
 
+const BASE_W = 1200;
+const BASE_H = 680;
 const CENTER_X = 600;
 const CENTER_Y = 340;
 const ISO_X = 72;
 const ISO_Y = 41;
-const GRID_HALF = 16;
-const BUILD_LIMIT = 5;
 
 function toIso(gx: number, gy: number) {
   return {
@@ -288,12 +290,20 @@ function toIso(gx: number, gy: number) {
   };
 }
 
-function fromIso(svgX: number, svgY: number) {
+function rawFromIso(svgX: number, svgY: number) {
   const dx = (svgX - CENTER_X) / ISO_X;
   const dy = (svgY - CENTER_Y) / ISO_Y;
   return {
-    gx: Math.max(-BUILD_LIMIT, Math.min(BUILD_LIMIT, Math.round((dx + dy) / 2))),
-    gy: Math.max(-BUILD_LIMIT, Math.min(BUILD_LIMIT, Math.round((dy - dx) / 2))),
+    gx: (dx + dy) / 2,
+    gy: (dy - dx) / 2,
+  };
+}
+
+function fromIso(svgX: number, svgY: number) {
+  const raw = rawFromIso(svgX, svgY);
+  return {
+    gx: Math.round(raw.gx),
+    gy: Math.round(raw.gy),
   };
 }
 
@@ -303,6 +313,89 @@ function buildDiamondPoints(gx: number, gy: number, halfSpan: number): string {
   const bottom = toIso(gx + halfSpan, gy + halfSpan);
   const left = toIso(gx - halfSpan, gy + halfSpan);
   return `${top.x},${top.y} ${right.x},${right.y} ${bottom.x},${bottom.y} ${left.x},${left.y}`;
+}
+
+interface UseEdgeAutoPanOptions {
+  containerRef: RefObject<HTMLElement | null>;
+  isDragging: boolean;
+  edgeThreshold?: number;
+  maxSpeed?: number;
+  onAutoPanFrame: (vx: number, vy: number, clientX: number, clientY: number) => void;
+}
+
+/** Tự động trượt khung nhìn 3D khi kéo thiết bị tới gần mép khung hình */
+function useEdgeAutoPan({
+  containerRef,
+  isDragging,
+  edgeThreshold = 56,
+  maxSpeed = 15,
+  onAutoPanFrame,
+}: UseEdgeAutoPanOptions) {
+  const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const callbackRef = useRef(onAutoPanFrame);
+  callbackRef.current = onAutoPanFrame;
+
+  useEffect(() => {
+    if (!isDragging) {
+      pointerPosRef.current = null;
+      return;
+    }
+
+    const updatePointer = (e: globalThis.PointerEvent | globalThis.MouseEvent) => {
+      pointerPosRef.current = { x: e.clientX, y: e.clientY };
+    };
+
+    window.addEventListener('pointermove', updatePointer, { passive: true });
+    window.addEventListener('dragover', updatePointer, { passive: true });
+
+    let rafId: number;
+
+    const tick = () => {
+      const container = containerRef.current;
+      const pointer = pointerPosRef.current;
+
+      if (container && pointer) {
+        const rect = container.getBoundingClientRect();
+        const distLeft = pointer.x - rect.left;
+        const distRight = rect.right - pointer.x;
+        const distTop = pointer.y - rect.top;
+        const distBottom = rect.bottom - pointer.y;
+
+        let vx = 0;
+        let vy = 0;
+
+        if (distLeft < edgeThreshold) {
+          const factor = Math.min(1, Math.max(0.18, (edgeThreshold - distLeft) / edgeThreshold));
+          vx = -factor * maxSpeed;
+        } else if (distRight < edgeThreshold) {
+          const factor = Math.min(1, Math.max(0.18, (edgeThreshold - distRight) / edgeThreshold));
+          vx = factor * maxSpeed;
+        }
+
+        if (distTop < edgeThreshold) {
+          const factor = Math.min(1, Math.max(0.18, (edgeThreshold - distTop) / edgeThreshold));
+          vy = -factor * maxSpeed;
+        } else if (distBottom < edgeThreshold) {
+          const factor = Math.min(1, Math.max(0.18, (edgeThreshold - distBottom) / edgeThreshold));
+          vy = factor * maxSpeed;
+        }
+
+        if (vx !== 0 || vy !== 0) {
+          callbackRef.current(vx, vy, pointer.x, pointer.y);
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', updatePointer);
+      window.removeEventListener('dragover', updatePointer);
+    };
+  }, [isDragging, containerRef, edgeThreshold, maxSpeed]);
 }
 
 export function TopologyBuilder({
@@ -318,6 +411,7 @@ export function TopologyBuilder({
   const viewportRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
+  const [viewportSize, setViewportSize] = useState({ width: BASE_W, height: BASE_H });
   const [nodes, setNodes] = useState<BuilderNode[]>(INITIAL_BUILDER_NODES);
   const [links, setLinks] = useState<BuilderLink[]>(INITIAL_BUILDER_LINKS);
   const [algorithm, setAlgorithm] = useState<AggregationAlgorithm>('FedAvg');
@@ -337,6 +431,80 @@ export function TopologyBuilder({
   const [draggedDeviceType, setDraggedDeviceType] = useState<BuilderDeviceType | null>(null);
 
   const panOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const panRef = useRef(pan);
+  panRef.current = pan;
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Theo dõi kích thước khung nhìn thực tế để tính lưới trải dài vô tận theo tầm nhìn
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setViewportSize({ width: rect.width, height: rect.height });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Kết thúc kéo thả an toàn ngay cả khi thả chuột ngoài khung nhìn
+  useEffect(() => {
+    if (!draggingNodeId && !isPanning) return;
+
+    const handleWindowPointerUp = () => {
+      setDraggingNodeId(null);
+      setHoverGridCell(null);
+      setIsPanning(false);
+      panOriginRef.current = null;
+      lastPointerRef.current = null;
+    };
+
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    return () => window.removeEventListener('pointerup', handleWindowPointerUp);
+  }, [draggingNodeId, isPanning]);
+
+  // Tính phạm vi lưới và tâm camera trong không gian SVG dựa trên pan & zoom hiện tại
+  const visibleGridBounds = useMemo(() => {
+    const baseScale = Math.min(viewportSize.width / BASE_W, viewportSize.height / BASE_H) || 1;
+    const effectiveScale = baseScale * zoom;
+
+    const camSvgX = CENTER_X - pan.x / effectiveScale;
+    const camSvgY = CENTER_Y - pan.y / effectiveScale;
+    const halfSvgW = viewportSize.width / 2 / effectiveScale;
+    const halfSvgH = viewportSize.height / 2 / effectiveScale;
+
+    const corners = [
+      rawFromIso(camSvgX - halfSvgW, camSvgY - halfSvgH),
+      rawFromIso(camSvgX + halfSvgW, camSvgY - halfSvgH),
+      rawFromIso(camSvgX + halfSvgW, camSvgY + halfSvgH),
+      rawFromIso(camSvgX - halfSvgW, camSvgY + halfSvgH),
+    ];
+
+    const gxVals = corners.map((c) => c.gx);
+    const gyVals = corners.map((c) => c.gy);
+
+    const margin = 4;
+    const minGx = Math.floor(Math.min(...gxVals)) - margin;
+    const maxGx = Math.ceil(Math.max(...gxVals)) + margin;
+    const minGy = Math.floor(Math.min(...gyVals)) - margin;
+    const maxGy = Math.ceil(Math.max(...gyVals)) + margin;
+
+    const camGrid = fromIso(camSvgX, camSvgY);
+
+    return {
+      camSvgX,
+      camSvgY,
+      halfSvgW,
+      halfSvgH,
+      camGrid,
+      minGx,
+      maxGx,
+      minGy,
+      maxGy,
+    };
+  }, [viewportSize.width, viewportSize.height, pan.x, pan.y, zoom]);
 
   const clientToGrid = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
@@ -354,30 +522,64 @@ export function TopologyBuilder({
     return nodes.some((n) => n.id !== ignoreNodeId && n.gridX === gx && n.gridY === gy);
   };
 
-  const findNextAvailableGrid = (): { gx: number; gy: number } => {
-    const candidates = [
-      { gx: -2, gy: -1 },
-      { gx: 2, gy: -1 },
-      { gx: -2, gy: 1 },
-      { gx: 2, gy: 1 },
-      { gx: -1, gy: -2 },
-      { gx: 1, gy: -2 },
-      { gx: -1, gy: 2 },
-      { gx: 1, gy: 2 },
-      { gx: -4, gy: 0 },
-      { gx: 4, gy: 0 },
-      { gx: 0, gy: -4 },
-      { gx: 0, gy: 4 },
-    ];
-    for (const c of candidates) {
-      if (!isCellOccupied(c.gx, c.gy)) return c;
+  // Tự động trượt camera khi kéo thiết bị chạm mép khung 3D
+  useEdgeAutoPan({
+    containerRef: viewportRef,
+    isDragging: Boolean(draggingNodeId || draggedDeviceType),
+    edgeThreshold: 56,
+    maxSpeed: 15,
+    onAutoPanFrame: (vx, vy, clientX, clientY) => {
+      lastPointerRef.current = { x: clientX, y: clientY };
+      const nextPan = {
+        x: panRef.current.x - vx,
+        y: panRef.current.y - vy,
+      };
+      panRef.current = nextPan;
+      onPanChange(nextPan);
+    },
+  });
+
+  // Đồng bộ vị trí thiết bị đang kéo ngay khi camera tự động trượt qua khung hình mới
+  useEffect(() => {
+    if ((!draggingNodeId && !draggedDeviceType) || !lastPointerRef.current) return;
+
+    const { x, y } = lastPointerRef.current;
+    const cell = clientToGrid(x, y);
+    setHoverGridCell((prev) =>
+      prev && prev.gx === cell.gx && prev.gy === cell.gy ? prev : cell,
+    );
+
+    if (draggingNodeId) {
+      setNodes((prev) => {
+        const occupied = prev.some(
+          (n) => n.id !== draggingNodeId && n.gridX === cell.gx && n.gridY === cell.gy,
+        );
+        if (occupied) return prev;
+        return prev.map((n) =>
+          n.id === draggingNodeId && (n.gridX !== cell.gx || n.gridY !== cell.gy)
+            ? { ...n, gridX: cell.gx, gridY: cell.gy }
+            : n,
+        );
+      });
     }
-    for (let x = -BUILD_LIMIT; x <= BUILD_LIMIT; x += 1) {
-      for (let y = -BUILD_LIMIT; y <= BUILD_LIMIT; y += 1) {
-        if (!isCellOccupied(x, y)) return { gx: x, gy: y };
+  }, [pan.x, pan.y, draggingNodeId, draggedDeviceType]);
+
+  // Tìm ô trống gần tâm tầm nhìn hiện tại nhất khi bấm thêm nhanh từ danh sách bên trái
+  const findNextAvailableGrid = (): { gx: number; gy: number } => {
+    const { gx: originX, gy: originY } = visibleGridBounds.camGrid;
+    for (let radius = 0; radius <= 40; radius += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        for (let dy = -radius; dy <= radius; dy += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          const cx = originX + dx;
+          const cy = originY + dy;
+          if (!isCellOccupied(cx, cy)) {
+            return { gx: cx, gy: cy };
+          }
+        }
       }
     }
-    return { gx: 1, gy: 1 };
+    return { gx: originX + 1, gy: originY + 1 };
   };
 
   const addNodeToCanvas = (deviceType: BuilderDeviceType, targetCell?: { gx: number; gy: number }) => {
@@ -415,7 +617,6 @@ export function TopologyBuilder({
     setSelectedNodeId(newNodeId);
     setSelectedLinkId(null);
 
-    // Tự động nối vào Global Server nếu thêm thiết bị Client
     if (deviceType !== 'server' && existingServers.length > 0) {
       const primaryServer = existingServers[0];
       const newLink: BuilderLink = {
@@ -508,6 +709,7 @@ export function TopologyBuilder({
   const handleNodePointerDown = (e: PointerEvent<SVGGElement>, nodeId: string) => {
     e.stopPropagation();
     if (toolMode !== 'select') return;
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
     setDraggingNodeId(nodeId);
     setSelectedNodeId(nodeId);
     setSelectedLinkId(null);
@@ -515,13 +717,14 @@ export function TopologyBuilder({
 
   const handleViewportPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button, .tb-iso-node, .tb-iso-link-hit')) return;
-    if (!isPanMode) return;
+    if (!isPanMode && e.button !== 1) return;
     setIsPanning(true);
     panOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
   };
 
   const handleViewportPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (draggingNodeId) {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
       const cell = clientToGrid(e.clientX, e.clientY);
       setHoverGridCell(cell);
       if (!isCellOccupied(cell.gx, cell.gy, draggingNodeId)) {
@@ -547,6 +750,7 @@ export function TopologyBuilder({
     setHoverGridCell(null);
     setIsPanning(false);
     panOriginRef.current = null;
+    lastPointerRef.current = null;
   };
 
   const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
@@ -556,6 +760,7 @@ export function TopologyBuilder({
 
   const handleCanvasDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
     const cell = clientToGrid(e.clientX, e.clientY);
     setHoverGridCell(cell);
   };
@@ -570,6 +775,7 @@ export function TopologyBuilder({
     }
     setDraggedDeviceType(null);
     setHoverGridCell(null);
+    lastPointerRef.current = null;
   };
 
   const handleToggleFullscreen = async () => {
@@ -604,7 +810,6 @@ export function TopologyBuilder({
       return;
     }
 
-    // Cụm kiểm thử IoT & Non-IID tải cao
     const stressNodes: BuilderNode[] = [
       INITIAL_BUILDER_NODES[0],
       {
@@ -721,7 +926,21 @@ export function TopologyBuilder({
     };
   }, [nodes, links]);
 
-  const gridIndices = Array.from({ length: GRID_HALF * 2 + 1 }, (_, i) => i - GRID_HALF);
+  const gxIndices = useMemo(() => {
+    const arr: number[] = [];
+    for (let i = visibleGridBounds.minGx; i <= visibleGridBounds.maxGx; i += 1) {
+      arr.push(i);
+    }
+    return arr;
+  }, [visibleGridBounds.minGx, visibleGridBounds.maxGx]);
+
+  const gyIndices = useMemo(() => {
+    const arr: number[] = [];
+    for (let j = visibleGridBounds.minGy; j <= visibleGridBounds.maxGy; j += 1) {
+      arr.push(j);
+    }
+    return arr;
+  }, [visibleGridBounds.minGy, visibleGridBounds.maxGy]);
 
   return (
     <div className="tb-workspace">
@@ -764,6 +983,7 @@ export function TopologyBuilder({
                     onDragEnd={() => {
                       setDraggedDeviceType(null);
                       setHoverGridCell(null);
+                      lastPointerRef.current = null;
                     }}
                     onClick={() => addNodeToCanvas(item.type)}
                     role="button"
@@ -775,7 +995,6 @@ export function TopologyBuilder({
                       }
                     }}
                   >
-                    {/* Biểu tượng trụ 3D đẳng cự thu nhỏ */}
                     <svg width="46" height="42" viewBox="0 0 56 50" className="tb-device-iso-icon">
                       <polygon
                         points="28,8 48,19 28,30 8,19"
@@ -812,7 +1031,6 @@ export function TopologyBuilder({
                 ))}
               </div>
 
-              {/* Mẫu mạng dựng sẵn */}
               <div className="tb-preset-section">
                 <div className="tb-preset-title">Mẫu kiến trúc nhanh</div>
                 <div className="tb-preset-grid">
@@ -844,20 +1062,18 @@ export function TopologyBuilder({
         </aside>
       )}
 
-      {/* ==================== 2. VÙNG GIỮA: LƯỚI THIẾT KẾ 3D ==================== */}
+      {/* ==================== 2. VÙNG GIỮA: LƯỚI THIẾT KẾ 3D MỞ RỘNG VÔ TẬN ==================== */}
       <section
         ref={viewportRef}
         className={`tb-viewport ${isPanMode ? 'is-pan-ready' : ''} ${isPanning ? 'is-dragging' : ''}`}
         onPointerDown={handleViewportPointerDown}
         onPointerMove={handleViewportPointerMove}
         onPointerUp={handleViewportPointerUp}
-        onPointerLeave={handleViewportPointerUp}
         onWheel={handleWheel}
         onDragOver={handleCanvasDragOver}
         onDrop={handleCanvasDrop}
         aria-label="Không gian thiết kế mạng Federated Learning 3D"
       >
-        {/* Huy hiệu trạng thái thiết kế góc trên trái */}
         <div className="tb-hud-badge">
           <div className="tb-hud-row">
             <span className={`tb-status-dot ${topologyStats.isValid ? 'is-ok' : 'is-warn'}`} />
@@ -867,7 +1083,8 @@ export function TopologyBuilder({
           <div className="tb-hud-subrow">
             <span>
               {topologyStats.serverCount} Server • {topologyStats.clientCount} Clients •{' '}
-              {links.length} Liên kết
+              {links.length} Liên kết • Tâm nhìn ({visibleGridBounds.camGrid.gx},{' '}
+              {visibleGridBounds.camGrid.gy})
             </span>
             {topologyStats.isolatedCount > 0 && (
               <span className="tb-warn-text">
@@ -877,14 +1094,13 @@ export function TopologyBuilder({
           </div>
         </div>
 
-        {/* Cụm Reset / Pan góc trên phải */}
         <div className="sim-viewport-top-controls">
           <div className="sim-tool-pill">
             <button
               type="button"
               className="sim-tool-btn"
               onClick={onResetView}
-              title="Đặt lại góc nhìn"
+              title="Đặt lại góc nhìn về tâm (0, 0)"
             >
               <svg
                 width="16"
@@ -905,7 +1121,7 @@ export function TopologyBuilder({
               type="button"
               className={`sim-tool-btn ${isPanMode ? 'is-active' : ''}`}
               onClick={() => setIsPanMode((prev) => !prev)}
-              title="Kéo di chuyển khung nhìn"
+              title="Kéo để di chuyển khung nhìn"
             >
               <svg
                 width="16"
@@ -928,7 +1144,6 @@ export function TopologyBuilder({
           </div>
         </div>
 
-        {/* Cụm Zoom +/- & Fullscreen ngay bên dưới */}
         <div className="sim-viewport-side-controls">
           <div className="sim-zoom-box">
             <button type="button" className="sim-zoom-btn" onClick={onZoomIn} title="Phóng to">
@@ -969,27 +1184,42 @@ export function TopologyBuilder({
           </button>
         </div>
 
-        {/* Khung vẽ 3D đẳng cự */}
         <div
           className="sim-iso-stage"
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transition: isPanning || draggingNodeId ? 'none' : undefined,
+          }}
         >
           <svg
             ref={svgRef}
-            viewBox="0 0 1200 680"
+            viewBox={`0 0 ${BASE_W} ${BASE_H}`}
             className="sim-iso-svg"
             xmlns="http://www.w3.org/2000/svg"
           >
             <defs>
               <radialGradient id="tb-grid-fade" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-                <stop offset="68%" stopColor="#FFFFFF" stopOpacity="0.92" />
-                <stop offset="92%" stopColor="#FFFFFF" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                <stop offset="82%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.28" />
               </radialGradient>
 
-              <mask id="tb-grid-mask">
-                <ellipse cx={CENTER_X} cy={CENTER_Y} rx="780" ry="460" fill="url(#tb-grid-fade)" />
+              {/* Mở rộng vùng clip của mask theo đúng kích thước tầm nhìn thực tế */}
+              <mask
+                id="tb-grid-mask"
+                maskUnits="userSpaceOnUse"
+                x={visibleGridBounds.camSvgX - visibleGridBounds.halfSvgW * 2}
+                y={visibleGridBounds.camSvgY - visibleGridBounds.halfSvgH * 2}
+                width={visibleGridBounds.halfSvgW * 4}
+                height={visibleGridBounds.halfSvgH * 4}
+              >
+                <ellipse
+                  cx={visibleGridBounds.camSvgX}
+                  cy={visibleGridBounds.camSvgY}
+                  rx={visibleGridBounds.halfSvgW * 1.6}
+                  ry={visibleGridBounds.halfSvgH * 1.6}
+                  fill="url(#tb-grid-fade)"
+                />
               </mask>
 
               {DEVICE_CATALOG.map((item) => (
@@ -1009,49 +1239,55 @@ export function TopologyBuilder({
               </filter>
             </defs>
 
-            {/* 1. Lưới sàn đẳng cự */}
+            {/* 1. Lưới sàn đẳng cự mở rộng động theo vùng tầm nhìn */}
             <g mask="url(#tb-grid-mask)">
-              {gridIndices.map((idx) => {
-                const uStart = toIso(idx, -GRID_HALF);
-                const uEnd = toIso(idx, GRID_HALF);
-                const vStart = toIso(-GRID_HALF, idx);
-                const vEnd = toIso(GRID_HALF, idx);
-                const isMajor = idx % 4 === 0;
-                const strokeColor = isMajor
-                  ? 'rgba(199, 206, 238, 0.28)'
-                  : 'rgba(199, 206, 238, 0.14)';
+              {gxIndices.map((gx) => {
+                const start = toIso(gx, visibleGridBounds.minGy);
+                const end = toIso(gx, visibleGridBounds.maxGy);
+                const isAxis = gx === 0;
+                const isMajor = gx % 4 === 0;
+                const strokeColor = isAxis
+                  ? 'rgba(56, 189, 248, 0.36)'
+                  : isMajor
+                    ? 'rgba(199, 206, 238, 0.28)'
+                    : 'rgba(199, 206, 238, 0.14)';
 
                 return (
-                  <g key={idx}>
-                    <line
-                      x1={uStart.x}
-                      y1={uStart.y}
-                      x2={uEnd.x}
-                      y2={uEnd.y}
-                      stroke={strokeColor}
-                      strokeWidth={isMajor ? '1.15' : '0.95'}
-                    />
-                    <line
-                      x1={vStart.x}
-                      y1={vStart.y}
-                      x2={vEnd.x}
-                      y2={vEnd.y}
-                      stroke={strokeColor}
-                      strokeWidth={isMajor ? '1.15' : '0.95'}
-                    />
-                  </g>
+                  <line
+                    key={`gx-${gx}`}
+                    x1={start.x}
+                    y1={start.y}
+                    x2={end.x}
+                    y2={end.y}
+                    stroke={strokeColor}
+                    strokeWidth={isAxis ? '1.4' : isMajor ? '1.15' : '0.95'}
+                  />
                 );
               })}
 
-              {/* Khung ranh giới vùng đặt thiết bị (-5..5) */}
-              <polygon
-                points={buildDiamondPoints(0, 0, BUILD_LIMIT + 0.5)}
-                fill="none"
-                stroke="#38BDF8"
-                strokeOpacity="0.22"
-                strokeWidth="1.2"
-                strokeDasharray="6 6"
-              />
+              {gyIndices.map((gy) => {
+                const start = toIso(visibleGridBounds.minGx, gy);
+                const end = toIso(visibleGridBounds.maxGx, gy);
+                const isAxis = gy === 0;
+                const isMajor = gy % 4 === 0;
+                const strokeColor = isAxis
+                  ? 'rgba(56, 189, 248, 0.36)'
+                  : isMajor
+                    ? 'rgba(199, 206, 238, 0.28)'
+                    : 'rgba(199, 206, 238, 0.14)';
+
+                return (
+                  <line
+                    key={`gy-${gy}`}
+                    x1={start.x}
+                    y1={start.y}
+                    x2={end.x}
+                    y2={end.y}
+                    stroke={strokeColor}
+                    strokeWidth={isAxis ? '1.4' : isMajor ? '1.15' : '0.95'}
+                  />
+                );
+              })}
             </g>
 
             {/* Ô xem trước tọa độ khi kéo thả thiết bị */}
@@ -1095,7 +1331,6 @@ export function TopologyBuilder({
                     }}
                     style={{ cursor: 'pointer' }}
                   >
-                    {/* Vùng bấm rộng vô hình giúp dễ chọn dây */}
                     <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
                     <path
                       d={d}
@@ -1199,7 +1434,6 @@ export function TopologyBuilder({
                       </>
                     )}
 
-                    {/* Nhãn nổi phía trên Node */}
                     <g
                       transform={`translate(${pos.x - badgeWidth / 2}, ${
                         pos.y - (isServer ? 74 : 50)
@@ -1311,7 +1545,6 @@ export function TopologyBuilder({
         <div className="tb-inspector-top">
           <h2 className="tb-inspector-heading">Cấu hình kiến trúc</h2>
 
-          {/* Thẻ tóm tắt mạng & chọn thuật toán FL */}
           <div className="tb-algo-card">
             <div className="tb-algo-row">
               <label htmlFor="fl-algo-select">Thuật toán tổng hợp</label>
@@ -1341,7 +1574,6 @@ export function TopologyBuilder({
           </div>
         </div>
 
-        {/* Trình chỉnh sửa Node đang chọn */}
         {selectedNode ? (
           <div className="tb-config-card">
             <div className="tb-config-card-header">
@@ -1431,22 +1663,14 @@ export function TopologyBuilder({
                   <div className="tb-stepper">
                     <button
                       type="button"
-                      onClick={() =>
-                        updateSelectedNode({
-                          gridX: Math.max(-BUILD_LIMIT, selectedNode.gridX - 1),
-                        })
-                      }
+                      onClick={() => updateSelectedNode({ gridX: selectedNode.gridX - 1 })}
                     >
                       -
                     </button>
                     <span>{selectedNode.gridX}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateSelectedNode({
-                          gridX: Math.min(BUILD_LIMIT, selectedNode.gridX + 1),
-                        })
-                      }
+                      onClick={() => updateSelectedNode({ gridX: selectedNode.gridX + 1 })}
                     >
                       +
                     </button>
@@ -1458,22 +1682,14 @@ export function TopologyBuilder({
                   <div className="tb-stepper">
                     <button
                       type="button"
-                      onClick={() =>
-                        updateSelectedNode({
-                          gridY: Math.max(-BUILD_LIMIT, selectedNode.gridY - 1),
-                        })
-                      }
+                      onClick={() => updateSelectedNode({ gridY: selectedNode.gridY - 1 })}
                     >
                       -
                     </button>
                     <span>{selectedNode.gridY}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateSelectedNode({
-                          gridY: Math.min(BUILD_LIMIT, selectedNode.gridY + 1),
-                        })
-                      }
+                      onClick={() => updateSelectedNode({ gridY: selectedNode.gridY + 1 })}
                     >
                       +
                     </button>
@@ -1573,7 +1789,6 @@ export function TopologyBuilder({
             </div>
           </div>
         ) : selectedLink ? (
-          /* Trình chỉnh sửa Liên kết đang chọn */
           <div className="tb-config-card">
             <div className="tb-config-card-header">
               <span className="tb-config-eyebrow">Link Configuration</span>

@@ -182,13 +182,13 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
     );
   };
 
-  const handleZoomIn = () => {
-    setZoom((prev) => Math.min(1.85, Number((prev + 0.12).toFixed(2))));
+const handleZoomIn = () => {
+    setZoom((prev) => Math.min(2.0, Number((prev + 0.12).toFixed(2))));
   };
 
   const handleZoomOut = () => {
-    setZoom((prev) => Math.max(0.6, Number((prev - 0.12).toFixed(2))));
-  };
+    setZoom((prev) => Math.max(0.35, Number((prev - 0.12).toFixed(2))));
+  };  
 
   const handleResetView = () => {
     setZoom(1);
