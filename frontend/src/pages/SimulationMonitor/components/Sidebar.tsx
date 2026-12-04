@@ -54,6 +54,30 @@ export function Sidebar({ activeNav, onSelectNav, onLogout, isCollapsed }: Sideb
 
             <button
               type="button"
+              className={`sim-nav-item ${activeNav === 'builder' ? 'is-active' : ''}`}
+              onClick={() => onSelectNav('builder')}
+            >
+              <span className="sim-nav-icon">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
+                  <line x1="12" y1="22" x2="12" y2="12" />
+                  <polyline points="21 7 12 12 3 7" />
+                </svg>
+              </span>
+              <span className="sim-nav-label">Thiết kế mạng 3D</span>
+            </button>
+
+            <button
+              type="button"
               className={`sim-nav-item ${activeNav === 'exchange' ? 'is-active' : ''}`}
               onClick={() => onSelectNav('exchange')}
             >

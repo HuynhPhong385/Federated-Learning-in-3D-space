@@ -6,12 +6,17 @@ import {
 } from '../../data/simulationMockData';
 import type { UserSession } from '../../types/auth.types';
 import type {
+  AggregationAlgorithm,
+  BuilderLink,
+  BuilderNode,
   EdgeClientNode,
+  NodeColorVariant,
   PlaybackSpeed,
   PlaybackStatus,
   SidebarNavId,
   TelemetryPoint,
 } from '../../types/simulation.types';
+import { TopologyBuilder } from '../TopologyBuilder/TopologyBuilder';
 import { RightHudPanel } from './components/RightHudPanel';
 import { Sidebar } from './components/Sidebar';
 import { SimulationViewport } from './components/SimulationViewport';
@@ -111,10 +116,56 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
   const handleChangePlayback = (nextStatus: PlaybackStatus) => {
     setPlaybackStatus(nextStatus);
     if (nextStatus === 'stopped') {
-      setRoundCount(0);
-      setClients(INITIAL_EDGE_CLIENTS);
-      setAmberSeries(INITIAL_AMBER_SERIES);
-      setTealSeries(INITIAL_TEAL_SERIES);
+      setRoundCount(1);
+      setClients(INITIAL_EDGE_CLIENTS.map((client) => ({ ...client, localEpoch: 1 })));
+      setAmberSeries([INITIAL_AMBER_SERIES[0]]);
+      setTealSeries([INITIAL_TEAL_SERIES[0]]);
+    }
+  };
+
+  const handleApplyBuiltTopology = (
+    builtNodes: BuilderNode[],
+    _builtLinks: BuilderLink[],
+    _algorithm: AggregationAlgorithm,
+  ) => {
+    const colorByDevice: Record<BuilderNode['deviceType'], NodeColorVariant> = {
+      server: 'blue',
+      edge: 'blue',
+      mobile: 'teal',
+      iot: 'amber',
+      'non-iid': 'rose',
+    };
+
+    const nextClients: EdgeClientNode[] = builtNodes
+      .filter((n) => n.deviceType !== 'server')
+      .map((n, idx) => {
+        const isHeavy = n.deviceType === 'iot';
+        return {
+          id: n.id,
+          label: `Client_${idx + 1}`,
+          nodeLabel: n.label,
+          status: isHeavy ? 'warning' : 'online',
+          color: colorByDevice[n.deviceType],
+          gridX: n.gridX,
+          gridY: n.gridY,
+          cpuUsage: isHeavy ? 86 : n.deviceType === 'edge' ? 62 : 58,
+          ramUsage: isHeavy ? 91 : 74,
+          localEpoch: 1,
+          loss: n.deviceType === 'non-iid' ? 0.34 : 0.24,
+          accuracy: n.deviceType === 'non-iid' ? 86.5 : 91.2,
+          latencyMs: Math.round(n.latencyMs),
+          samplesCount: n.samplesCount,
+        };
+      });
+
+    if (nextClients.length > 0) {
+      setClients(nextClients);
+      setSelectedClientId(nextClients[0].id);
+      setRoundCount(1);
+      setAmberSeries([INITIAL_AMBER_SERIES[0]]);
+      setTealSeries([INITIAL_TEAL_SERIES[0]]);
+      setPlaybackStatus('playing');
+      setActiveNav('dashboard');
     }
   };
 
@@ -170,42 +221,55 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
           notificationCount={warningCount}
         />
 
-        <div className="sim-workspace">
-          <TopologyPanel
-            clients={clients}
-            selectedClientId={selectedClientId}
-            onSelectClient={setSelectedClientId}
-            isOpen={isTopologyOpen}
-          />
-
-          <SimulationViewport
-            clients={clients}
-            selectedClientId={selectedClientId}
-            onSelectClient={setSelectedClientId}
-            playbackStatus={playbackStatus}
-            onChangePlayback={handleChangePlayback}
-            onStepForward={advanceSimulationStep}
-            speed={speed}
-            onChangeSpeed={setSpeed}
-            roundCount={roundCount}
+        {activeNav === 'builder' ? (
+          <TopologyBuilder
+            isPaletteOpen={isTopologyOpen}
             zoom={zoom}
             onZoomIn={handleZoomIn}
             onZoomOut={handleZoomOut}
             pan={pan}
             onPanChange={setPan}
             onResetView={handleResetView}
+            onApplyToSimulation={handleApplyBuiltTopology}
           />
+        ) : (
+          <div className="sim-workspace">
+            <TopologyPanel
+              clients={clients}
+              selectedClientId={selectedClientId}
+              onSelectClient={setSelectedClientId}
+              isOpen={isTopologyOpen}
+            />
 
-          <RightHudPanel
-            clients={clients}
-            selectedClientId={selectedClientId}
-            onSelectClient={setSelectedClientId}
-            onToggleIsolateClient={handleToggleIsolateClient}
-            amberSeries={amberSeries}
-            tealSeries={tealSeries}
-            roundCount={roundCount}
-          />
-        </div>
+            <SimulationViewport
+              clients={clients}
+              selectedClientId={selectedClientId}
+              onSelectClient={setSelectedClientId}
+              playbackStatus={playbackStatus}
+              onChangePlayback={handleChangePlayback}
+              onStepForward={advanceSimulationStep}
+              speed={speed}
+              onChangeSpeed={setSpeed}
+              roundCount={roundCount}
+              zoom={zoom}
+              onZoomIn={handleZoomIn}
+              onZoomOut={handleZoomOut}
+              pan={pan}
+              onPanChange={setPan}
+              onResetView={handleResetView}
+            />
+
+            <RightHudPanel
+              clients={clients}
+              selectedClientId={selectedClientId}
+              onSelectClient={setSelectedClientId}
+              onToggleIsolateClient={handleToggleIsolateClient}
+              amberSeries={amberSeries}
+              tealSeries={tealSeries}
+              roundCount={roundCount}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
