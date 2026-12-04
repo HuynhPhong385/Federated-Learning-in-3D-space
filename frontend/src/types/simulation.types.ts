@@ -1,6 +1,6 @@
 export type NodeColorVariant = 'blue' | 'teal' | 'amber' | 'rose';
 
-export type ClientHealthStatus = 'online' | 'warning';
+export type ClientHealthStatus = 'online' | 'warning' | 'isolated';
 
 export interface EdgeClientNode {
   id: string;
@@ -8,14 +8,15 @@ export interface EdgeClientNode {
   nodeLabel: string;
   status: ClientHealthStatus;
   color: NodeColorVariant;
-  /** Vị trí chuẩn hóa trên lưới đẳng cự (-3.5..3.5) */
   gridX: number;
   gridY: number;
-  cpuUsage: number; // 0 - 100
-  gamUsage: number; // 0 - 100
+  cpuUsage: number;     // 0 - 100
+  ramUsage: number;     // Đổi từ gamUsage -> ramUsage
   localEpoch: number;
   loss: number;
   accuracy: number;
+  latencyMs: number;    // Thêm độ trễ mạng
+  samplesCount: number; // Thêm số mẫu dữ liệu cục bộ
 }
 
 export type PlaybackStatus = 'playing' | 'paused' | 'stopped';

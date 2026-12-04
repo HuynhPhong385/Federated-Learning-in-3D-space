@@ -15,6 +15,7 @@ interface SimulationViewportProps {
   onStepForward: () => void;
   speed: PlaybackSpeed;
   onChangeSpeed: (speed: PlaybackSpeed) => void;
+  roundCount: number;
   zoom: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -23,11 +24,11 @@ interface SimulationViewportProps {
   onResetView: () => void;
 }
 
-const CENTER_X = 480;
-const CENTER_Y = 315;
-const ISO_X = 52;
-const ISO_Y = 30;
-const GRID_HALF = 5;
+const CENTER_X = 600;
+const CENTER_Y = 340;
+const ISO_X = 72;
+const ISO_Y = 41;
+const GRID_HALF = 16;
 
 function toIso(gx: number, gy: number) {
   return {
@@ -103,6 +104,7 @@ export function SimulationViewport({
   onStepForward,
   speed,
   onChangeSpeed,
+  roundCount,
   zoom,
   onZoomIn,
   onZoomOut,
@@ -160,7 +162,6 @@ export function SimulationViewport({
     }
   };
 
-  // Tạo lưới đẳng cự 11x11
   const gridIndices = Array.from({ length: GRID_HALF * 2 + 1 }, (_, i) => i - GRID_HALF);
   const serverCenter = toIso(0, 0);
   const isPlaying = playbackStatus === 'playing';
@@ -179,6 +180,29 @@ export function SimulationViewport({
       onWheel={handleWheel}
       aria-label="Không gian mô phỏng Federated Learning 3D"
     >
+      {/* HUD trạng thái & chú giải góc trên bên trái */}
+      <div className="sim-viewport-hud-badge">
+        <div className="sim-hud-status-line">
+          <span className={`sim-status-pulse ${isPlaying ? 'is-running' : ''}`} />
+          <strong>CLUSTER-01 • FedAvg</strong>
+          <span className="sim-hud-zoom-tag">{Math.round(zoom * 100)}%</span>
+        </div>
+        <div className="sim-hud-legend">
+          <span>
+            <i style={{ background: '#38BDF8' }} /> Chuẩn
+          </span>
+          <span>
+            <i style={{ background: '#2DD4BF' }} /> Tối ưu
+          </span>
+          <span>
+            <i style={{ background: '#FBBF24' }} /> Tải cao
+          </span>
+          <span>
+            <i style={{ background: '#FB7185' }} /> Non-IID
+          </span>
+        </div>
+      </div>
+
       {/* Thanh công cụ góc trên bên phải của khung 3D */}
       <div className="sim-viewport-top-controls">
         <div className="sim-tool-pill">
@@ -190,8 +214,8 @@ export function SimulationViewport({
             aria-label="Reset camera"
           >
             <svg
-              width="17"
-              height="17"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -212,8 +236,8 @@ export function SimulationViewport({
             aria-label="Toggle pan mode"
           >
             <svg
-              width="17"
-              height="17"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -232,7 +256,7 @@ export function SimulationViewport({
         </div>
       </div>
 
-      {/* Bộ điều khiển Zoom & Fullscreen dọc bên phải */}
+      {/* Bộ điều khiển Zoom & Fullscreen dọc ngay dưới góc trên bên phải */}
       <div className="sim-viewport-side-controls">
         <div className="sim-zoom-box">
           <button
@@ -242,7 +266,7 @@ export function SimulationViewport({
             title="Phóng to"
             aria-label="Zoom in"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
@@ -255,7 +279,7 @@ export function SimulationViewport({
             title="Thu nhỏ"
             aria-label="Zoom out"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
           </button>
@@ -263,14 +287,14 @@ export function SimulationViewport({
 
         <button
           type="button"
-          className="sim-fullscreen-btn"
+          className={`sim-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
           onClick={handleToggleFullscreen}
           title="Toàn màn hình"
           aria-label="Toggle fullscreen"
         >
           <svg
-            width="18"
-            height="18"
+            width="16"
+            height="16"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -293,8 +317,20 @@ export function SimulationViewport({
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
         }}
       >
-        <svg viewBox="0 0 960 620" className="sim-iso-svg" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 1200 680" className="sim-iso-svg" xmlns="http://www.w3.org/2000/svg">
           <defs>
+            {/* Làm mờ nhẹ ở viền xa để lưới rộng toàn màn hình trông tự nhiên */}
+            <radialGradient id="iso-grid-fade" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+              <stop offset="68%" stopColor="#FFFFFF" stopOpacity="0.92" />
+              <stop offset="92%" stopColor="#FFFFFF" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+            </radialGradient>
+
+            <mask id="iso-grid-mask">
+              <ellipse cx={CENTER_X} cy={CENTER_Y} rx="780" ry="460" fill="url(#iso-grid-fade)" />
+            </mask>
+
             <radialGradient id="server-aura" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.65" />
               <stop offset="55%" stopColor="#6366F1" stopOpacity="0.22" />
@@ -336,13 +372,18 @@ export function SimulationViewport({
             </filter>
           </defs>
 
-          {/* 1. Lưới mặt phẳng đẳng cự */}
-          <g className="sim-iso-grid">
+          {/* 1. Lưới mặt phẳng đẳng cự mở rộng toàn không gian */}
+          <g className="sim-iso-grid" mask="url(#iso-grid-mask)">
             {gridIndices.map((idx) => {
               const uStart = toIso(idx, -GRID_HALF);
               const uEnd = toIso(idx, GRID_HALF);
               const vStart = toIso(-GRID_HALF, idx);
               const vEnd = toIso(GRID_HALF, idx);
+              const isMajor = idx % 4 === 0;
+              const strokeColor = isMajor
+                ? 'rgba(199, 206, 238, 0.28)'
+                : 'rgba(199, 206, 238, 0.14)';
+
               return (
                 <g key={idx}>
                   <line
@@ -350,16 +391,16 @@ export function SimulationViewport({
                     y1={uStart.y}
                     x2={uEnd.x}
                     y2={uEnd.y}
-                    stroke="rgba(199, 206, 238, 0.25)"
-                    strokeWidth="1"
+                    stroke={strokeColor}
+                    strokeWidth={isMajor ? '1.15' : '0.95'}
                   />
                   <line
                     x1={vStart.x}
                     y1={vStart.y}
                     x2={vEnd.x}
                     y2={vEnd.y}
-                    stroke="rgba(199, 206, 238, 0.25)"
-                    strokeWidth="1"
+                    stroke={strokeColor}
+                    strokeWidth={isMajor ? '1.15' : '0.95'}
                   />
                 </g>
               );
@@ -372,22 +413,23 @@ export function SimulationViewport({
               const pos = toIso(client.gridX, client.gridY);
               const palette = NODE_PALETTE[client.color];
               const isSelected = selectedClientId === client.id;
+              const isIsolated = client.status === 'isolated';
               const pathId = `link-path-${client.id}`;
               const d = `M ${pos.x} ${pos.y} L ${serverCenter.x} ${serverCenter.y}`;
 
               return (
-                <g key={client.id}>
+                <g key={client.id} opacity={isIsolated ? 0.2 : 1}>
                   <path
                     id={pathId}
                     d={d}
                     fill="none"
                     stroke={palette.line}
-                    strokeWidth={isSelected ? 2.2 : 1.3}
+                    strokeWidth={isSelected ? 2.4 : 1.4}
                     strokeOpacity={isSelected ? 0.95 : 0.65}
-                    strokeDasharray="4 4"
+                    strokeDasharray={isIsolated ? '2 6' : '5 4'}
                   />
-                  {isPlaying && (
-                    <circle r="3.2" fill={palette.dot} filter="url(#soft-glow)">
+                  {isPlaying && !isIsolated && (
+                    <circle r="3.6" fill={palette.dot} filter="url(#soft-glow)">
                       <animateMotion dur={pulseDuration} repeatCount="indefinite">
                         <mpath href={`#${pathId}`} />
                       </animateMotion>
@@ -400,7 +442,31 @@ export function SimulationViewport({
 
           {/* 3. Đế và khối trụ 3 tầng của Global Server trung tâm */}
           <g className="sim-iso-server">
-            <ellipse cx={serverCenter.x} cy={serverCenter.y} rx="125" ry="72" fill="url(#server-aura)" />
+            <ellipse cx={serverCenter.x} cy={serverCenter.y} rx="145" ry="84" fill="url(#server-aura)" />
+
+            {isPlaying && (
+              <ellipse
+                cx={serverCenter.x}
+                cy={serverCenter.y}
+                rx="65"
+                ry="38"
+                fill="none"
+                stroke="#A78BFA"
+                strokeWidth="1.5"
+                strokeOpacity="0.6"
+              >
+                <animate attributeName="rx" from="55" to="195" dur={pulseDuration} repeatCount="indefinite" />
+                <animate attributeName="ry" from="32" to="112" dur={pulseDuration} repeatCount="indefinite" />
+                <animate
+                  attributeName="stroke-opacity"
+                  from="0.7"
+                  to="0"
+                  dur={pulseDuration}
+                  repeatCount="indefinite"
+                />
+              </ellipse>
+            )}
+
             <polygon
               points={buildDiamondPoints(0, 0, 1.35)}
               fill="#171E31"
@@ -473,15 +539,42 @@ export function SimulationViewport({
               strokeWidth="1.2"
               filter="url(#soft-glow)"
             />
+
+            {/* Nhãn nổi GLOBAL SERVER */}
+            <g transform={`translate(${serverCenter.x - 54}, ${serverCenter.y - 76})`}>
+              <rect
+                width="108"
+                height="22"
+                rx="5"
+                fill="#131A2B"
+                fillOpacity="0.94"
+                stroke="#8B5CF6"
+                strokeWidth="1.1"
+              />
+              <text
+                x="54"
+                y="14.5"
+                textAnchor="middle"
+                fill="#DDD6FE"
+                fontSize="10"
+                fontWeight="700"
+                fontFamily="'Inter', sans-serif"
+                letterSpacing="0.06em"
+              >
+                GLOBAL SERVER
+              </text>
+            </g>
           </g>
 
-          {/* 4. Các Edge Client 3D xung quanh (sắp xếp theo độ sâu Y để chồng lớp đúng 3D) */}
+          {/* 4. Các Edge Client 3D xung quanh */}
           {[...clients]
             .sort((a, b) => a.gridX + a.gridY - (b.gridX + b.gridY))
             .map((client) => {
               const pos = toIso(client.gridX, client.gridY);
               const palette = NODE_PALETTE[client.color];
               const isSelected = selectedClientId === client.id;
+              const isIsolated = client.status === 'isolated';
+              const badgeWidth = isSelected ? 124 : 88;
 
               return (
                 <g
@@ -489,6 +582,7 @@ export function SimulationViewport({
                   className={`sim-iso-node-group ${isSelected ? 'is-selected' : ''}`}
                   onClick={() => onSelectClient(client.id)}
                   style={{ cursor: 'pointer' }}
+                  opacity={isIsolated ? 0.45 : 1}
                 >
                   {/* Đế vuông đẳng cự */}
                   <polygon
@@ -520,28 +614,30 @@ export function SimulationViewport({
                   />
 
                   {/* Nhãn nổi CLIENT_X */}
-                  <g transform={`translate(${pos.x - 38}, ${pos.y - 46})`}>
+                  <g transform={`translate(${pos.x - badgeWidth / 2}, ${pos.y - 50})`}>
                     <rect
-                      width="76"
-                      height="20"
-                      rx="4"
-                      fill="#0E1523"
-                      fillOpacity="0.92"
+                      width={badgeWidth}
+                      height="22"
+                      rx="5"
+                      fill="#0B111E"
+                      fillOpacity="0.94"
                       stroke={isSelected ? '#FFFFFF' : palette.rim}
-                      strokeOpacity={isSelected ? 0.9 : 0.45}
-                      strokeWidth="0.9"
+                      strokeOpacity={isSelected ? 0.95 : 0.55}
+                      strokeWidth={isSelected ? 1.3 : 1}
                     />
-                    <circle cx="10" cy="10" r="2.6" fill={palette.dot} />
+                    <circle cx="11" cy="11" r="3" fill={palette.dot} />
                     <text
-                      x="18"
-                      y="13.5"
-                      fill="#E2E8F0"
-                      fontSize="9.5"
-                      fontWeight="600"
+                      x="19"
+                      y="14.5"
+                      fill="#F1F5F9"
+                      fontSize="10.5"
+                      fontWeight="700"
                       fontFamily="'Inter', sans-serif"
                       letterSpacing="0.04em"
                     >
-                      {client.nodeLabel}
+                      {isSelected
+                        ? `${client.nodeLabel} • ${client.accuracy.toFixed(0)}%`
+                        : client.nodeLabel}
                     </text>
                   </g>
                 </g>
@@ -618,6 +714,10 @@ export function SimulationViewport({
             </button>
           ))}
         </div>
+
+        <div className="sim-playback-divider" />
+
+        <span className="sim-dock-round-label">Vòng #{roundCount}</span>
       </div>
     </section>
   );

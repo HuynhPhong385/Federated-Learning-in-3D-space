@@ -275,6 +275,101 @@
   transform: rotate(-90deg);
 }
 
+.sim-topology-controls {
+  padding: 10px 12px;
+  border-bottom: 1px solid #2b364d;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-topology-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background-color: #131a29;
+  border: 1px solid #2b364d;
+  color: #7b88a1;
+}
+
+.sim-topology-search {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f1f5f9;
+  font-size: 11.5px;
+}
+
+.sim-topology-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-filter-chip {
+  flex: 1;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid #2b364d;
+  background-color: #161e2e;
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-filter-chip.is-active {
+  background-color: rgba(56, 189, 248, 0.16);
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+
+.sim-filter-chip.is-warn.is-active {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+.sim-topology-root-node {
+  margin: 8px 10px 2px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(139, 92, 246, 0.08));
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sim-root-badge {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background-color: #6366f1;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.sim-root-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.sim-root-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.sim-root-sub {
+  font-size: 10px;
+  color: #a5b4fc;
+}
+
 .sim-topology-list {
   display: flex;
   flex-direction: column;
@@ -326,6 +421,11 @@
   flex: 1;
 }
 
+.sim-topology-mini-acc {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
 .sim-topology-status-dot {
   width: 7px;
   height: 7px;
@@ -340,14 +440,28 @@
   background-color: #eab308;
 }
 
+.sim-topology-status-dot.status-isolated {
+  background-color: #64748b;
+}
+
 .sim-topology-details {
-  padding: 4px 18px 8px 40px;
+  padding: 6px 18px 8px 36px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   font-size: 11px;
   color: #7b88a1;
   background-color: rgba(15, 23, 42, 0.25);
+}
+
+.sim-detail-kv {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sim-detail-kv strong {
+  color: #cbd5e1;
+  font-weight: 600;
 }
 
 /* ==================== 4. KHÔNG GIAN MÔ PHỎNG 3D ==================== */
@@ -356,7 +470,7 @@
   min-width: 0;
   position: relative;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 48%, #222d46 0%, #1d263b 72%);
+  background: radial-gradient(circle at 50% 48%, #253352 0%, #172035 58%, #101726 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -377,14 +491,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.08s ease-out;
+  transform-origin: center center;
+  transition: transform 0.12s ease-out;
 }
 
 .sim-iso-svg {
-  width: 96%;
-  max-width: 1040px;
-  height: auto;
-  max-height: 92%;
+  width: 100%;
+  height: 100%;
   overflow: visible;
 }
 
@@ -392,106 +505,199 @@
   stroke-opacity: 1;
 }
 
-/* Điều khiển góc nhìn trên phải */
-.sim-viewport-top-controls {
+/* HUD Overlay góc trên trái */
+.sim-viewport-hud-badge {
   position: absolute;
-  top: 72px;
-  right: 78px;
-  z-index: 10;
+  top: 20px;
+  left: 20px;
+  z-index: 12;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: rgba(15, 22, 38, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.sim-tool-pill {
+.sim-hud-status-line {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px;
-  background-color: rgba(63, 72, 89, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 999px;
-  backdrop-filter: blur(8px);
+  font-size: 11.5px;
+  color: #f1f5f9;
+}
+
+.sim-status-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #f59e0b;
+}
+
+.sim-status-pulse.is-running {
+  background-color: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.sim-hud-zoom-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background-color: rgba(56, 189, 248, 0.16);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #38bdf8;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-hud-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.sim-hud-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sim-hud-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+/* Cụm nút góc trên bên phải - đồng bộ màu với thanh điều khiển phía dưới */
+.sim-viewport-top-controls {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+}
+
+.sim-tool-pill {
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background-color: rgba(15, 22, 38, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .sim-tool-btn {
-  width: 28px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  color: #d1d5db;
   cursor: pointer;
-  transition: color 0.16s, background-color 0.16s;
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
 
-.sim-tool-btn:hover,
-.sim-tool-btn.is-active {
+.sim-tool-btn:hover {
   color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Điều khiển Zoom & Fullscreen dọc bên phải */
+.sim-tool-btn.is-active {
+  background-color: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
+}
+
+/* Cụm Zoom & Fullscreen dọc ngay dưới góc trên bên phải */
 .sim-viewport-side-controls {
   position: absolute;
-  top: 122px;
+  top: 68px;
   right: 20px;
-  z-index: 10;
+  z-index: 12;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 16px;
+  align-items: flex-end;
+  gap: 8px;
 }
 
 .sim-zoom-box {
-  width: 44px;
-  background-color: rgba(63, 72, 89, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  overflow: hidden;
-  backdrop-filter: blur(8px);
+  width: 40px;
+  padding: 5px 0;
+  border-radius: 12px;
+  background-color: rgba(15, 22, 38, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .sim-zoom-btn {
-  width: 100%;
-  height: 38px;
-  background: transparent;
+  width: 30px;
+  height: 30px;
   border: none;
-  color: #f1f5f9;
-  display: flex;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.16s;
+  transition: background-color 0.16s, color 0.16s;
 }
 
 .sim-zoom-btn:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .sim-zoom-divider {
+  width: 22px;
   height: 1px;
-  margin: 0 8px;
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(148, 163, 184, 0.18);
 }
 
 .sim-fullscreen-btn {
-  width: 44px;
-  height: 44px;
-  background-color: rgba(63, 72, 89, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  color: #f1f5f9;
-  display: flex;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background-color: rgba(15, 22, 38, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px);
+  color: #94a3b8;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: background-color 0.16s;
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
 
 .sim-fullscreen-btn:hover {
-  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.sim-fullscreen-btn.is-active {
+  background-color: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
 }
 
 /* Thanh phát mô phỏng nổi phía dưới */
@@ -500,23 +706,23 @@
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
-  height: 54px;
-  padding: 0 18px;
-  background-color: rgba(63, 72, 89, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  z-index: 12;
+  height: 46px;
+  padding: 0 16px;
+  background-color: rgba(15, 22, 38, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 999px;
   backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  gap: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
 }
 
 .sim-playback-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
 }
 
 .sim-playback-btn {
@@ -525,57 +731,67 @@
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: #cbd5e1;
+  color: #94a3b8;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.16s, color 0.16s;
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
 
 .sim-playback-btn:hover {
   color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .sim-playback-btn.is-active {
-  background-color: #f1f5f9;
-  color: #1d263b;
+  background-color: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
 }
 
 .sim-playback-divider {
   width: 1px;
-  height: 26px;
-  background-color: rgba(255, 255, 255, 0.22);
+  height: 20px;
+  background-color: rgba(148, 163, 184, 0.18);
 }
 
 .sim-speed-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
 }
 
 .sim-speed-btn {
-  min-width: 34px;
-  height: 28px;
+  min-width: 32px;
+  height: 26px;
   padding: 0 8px;
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: #e2e8f0;
-  font-size: 12px;
+  color: #94a3b8;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s;
 }
 
 .sim-speed-btn:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .sim-speed-btn.is-active {
-  background-color: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+  background-color: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
+}
+
+.sim-dock-round-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #38bdf8;
+  white-space: nowrap;
 }
 
 /* ==================== 5. BẢNG THÔNG SỐ HUD BÊN PHẢI ==================== */
@@ -589,7 +805,6 @@
   overflow-y: auto;
 }
 
-/* Top KPIs */
 .sim-hud-kpis {
   padding: 20px 18px;
   border-bottom: 1px solid #2b364d;
@@ -656,7 +871,6 @@
   color: #f8fafc;
 }
 
-/* System metrics */
 .sim-hud-section {
   padding: 14px 16px;
 }
@@ -744,15 +958,126 @@
   color: #10b981;
 }
 
-.sim-metric-chart-wrap {
-  width: 100%;
-  height: 92px;
+.sim-metric-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sim-metric-big-num {
+  font-size: 19px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.sim-metric-delta {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.sim-metric-delta.is-good {
+  color: #34d399;
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+.sim-metric-delta.is-bad {
+  color: #fb7185;
+  background-color: rgba(244, 63, 94, 0.14);
+}
+
+.sim-metric-chart-grid {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 68px;
+}
+
+.sim-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 9px;
+  color: #64748b;
+  text-align: right;
+  padding: 1px 0;
 }
 
 .sim-metric-svg {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+/* Selected Client Inspector Card */
+.sim-inspector-section {
+  border-bottom: 1px solid #2b364d;
+  background-color: rgba(15, 23, 42, 0.35);
+}
+
+.sim-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.sim-inspector-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.sim-inspector-tag {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: #242f45;
+  color: #94a3b8;
+}
+
+.sim-isolate-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background-color: rgba(244, 63, 94, 0.12);
+  color: #fda4af;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-isolate-btn.is-restore {
+  border-color: rgba(16, 185, 129, 0.45);
+  background-color: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.sim-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.sim-inspector-stat {
+  padding: 6px 9px;
+  border-radius: 6px;
+  background-color: #121824;
+  border: 1px solid #242f45;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #8b98b0;
+}
+
+.sim-inspector-stat strong {
+  color: #f1f5f9;
+  font-weight: 700;
 }
 
 /* Edge clients / CPU & RAM */
@@ -813,6 +1138,10 @@
   background-color: #172236;
 }
 
+.sim-client-bar-card.is-isolated {
+  opacity: 0.48;
+}
+
 .sim-client-bar-name {
   width: 58px;
   flex-shrink: 0;
@@ -849,22 +1178,48 @@
   overflow: hidden;
 }
 
-.sim-meter-track.is-gam-track {
-  background-color: #d1d5db;
-}
-
 .sim-meter-fill {
   height: 100%;
   border-radius: 999px;
   transition: width 0.3s ease;
 }
 
-.sim-meter-fill.is-cpu,
-.sim-meter-fill.is-gam {
+.sim-meter-fill.is-normal {
   background-color: #00b8d9;
 }
 
-/* Responsive fallback cho màn hình nhỏ hơn */
+.sim-meter-fill.is-ram.is-normal {
+  background-color: #818cf8;
+}
+
+.sim-meter-fill.is-warn {
+  background-color: #f59e0b;
+}
+
+.sim-meter-fill.is-danger {
+  background-color: #f43f5e;
+}
+
+.sim-meter-pct {
+  width: 28px;
+  text-align: right;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+/* Chống nhảy độ rộng số khi chạy mô phỏng realtime */
+.sim-kpi-value,
+.sim-metric-big-num,
+.sim-metric-delta,
+.sim-meter-pct,
+.sim-round-pill,
+.sim-dock-round-label,
+.sim-topology-mini-acc,
+.sim-inspector-stat strong {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 1180px) {
   .sim-sidebar {
     width: 180px;

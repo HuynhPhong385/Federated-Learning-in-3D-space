@@ -49,31 +49,44 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
       setAmberSeries((prev) => {
         const last = prev[prev.length - 1]?.value ?? 45;
         const delta = Math.sin(nextRound * 0.8) * 2.2 - 1.1;
-        const nextVal = Math.max(18, Math.min(85, last + delta));
+        const nextVal = Math.max(12, Math.min(85, last + delta));
         return [...prev.slice(-11), { round: nextRound, value: Number(nextVal.toFixed(1)) }];
       });
 
       setTealSeries((prev) => {
         const last = prev[prev.length - 1]?.value ?? 48;
         const delta = Math.cos(nextRound * 0.65) * 1.8 - 1.3;
-        const nextVal = Math.max(14, Math.min(88, last + delta));
+        const nextVal = Math.max(10, Math.min(88, last + delta));
         return [...prev.slice(-11), { round: nextRound, value: Number(nextVal.toFixed(1)) }];
       });
 
       setClients((prevClients) =>
         prevClients.map((client, idx) => {
+          if (client.status === 'isolated') {
+            return {
+              ...client,
+              cpuUsage: Math.max(8, client.cpuUsage - 12),
+              ramUsage: Math.max(24, client.ramUsage - 10),
+            };
+          }
+
           const wave = Math.sin(nextRound * 0.7 + idx * 1.3);
-          const nextCpu = Math.max(38, Math.min(96, Math.round(70 + wave * 16)));
-          const nextGam = Math.max(55, Math.min(98, Math.round(86 + Math.cos(nextRound * 0.5 + idx) * 9)));
-          const nextLoss = Math.max(0.08, Number((client.loss * 0.985 + Math.abs(wave) * 0.004).toFixed(2)));
-          const nextAcc = Math.min(99.2, Number((client.accuracy + 0.12).toFixed(1)));
+          const nextCpu = Math.max(38, Math.min(96, Math.round(70 + wave * 18)));
+          const nextRam = Math.max(55, Math.min(98, Math.round(82 + Math.cos(nextRound * 0.5 + idx) * 12)));
+          const nextLoss = Math.max(0.06, Number((client.loss * 0.985 + Math.abs(wave) * 0.004).toFixed(2)));
+          const nextAcc = Math.min(99.2, Number((client.accuracy + 0.14).toFixed(1)));
+          const nextLatency = Math.max(10, Math.min(95, Math.round(client.latencyMs + wave * 4)));
+          const nextStatus = nextCpu >= 85 || nextRam >= 90 ? 'warning' : 'online';
+
           return {
             ...client,
+            status: nextStatus,
             cpuUsage: nextCpu,
-            gamUsage: nextGam,
+            ramUsage: nextRam,
             localEpoch: client.localEpoch + 1,
             loss: nextLoss,
             accuracy: nextAcc,
+            latencyMs: nextLatency,
           };
         }),
       );
@@ -98,11 +111,24 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
   const handleChangePlayback = (nextStatus: PlaybackStatus) => {
     setPlaybackStatus(nextStatus);
     if (nextStatus === 'stopped') {
-      setRoundCount(8);
+      setRoundCount(0);
       setClients(INITIAL_EDGE_CLIENTS);
       setAmberSeries(INITIAL_AMBER_SERIES);
       setTealSeries(INITIAL_TEAL_SERIES);
     }
+  };
+
+  const handleToggleIsolateClient = (clientId: string) => {
+    setClients((prev) =>
+      prev.map((client) => {
+        if (client.id !== clientId) return client;
+        if (client.status === 'isolated') {
+          const restoredStatus = client.cpuUsage >= 85 || client.ramUsage >= 90 ? 'warning' : 'online';
+          return { ...client, status: restoredStatus };
+        }
+        return { ...client, status: 'isolated' };
+      }),
+    );
   };
 
   const handleZoomIn = () => {
@@ -125,6 +151,8 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
     setIsTopologyOpen((prev) => !prev);
   };
 
+  const warningCount = clients.filter((c) => c.status === 'warning').length;
+
   return (
     <div className="sim-layout">
       <Sidebar
@@ -139,7 +167,7 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
           session={session}
           onToggleTopology={handleToggleTopology}
           onResetCamera={handleResetView}
-          notificationCount={3}
+          notificationCount={warningCount}
         />
 
         <div className="sim-workspace">
@@ -159,6 +187,7 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
             onStepForward={advanceSimulationStep}
             speed={speed}
             onChangeSpeed={setSpeed}
+            roundCount={roundCount}
             zoom={zoom}
             onZoomIn={handleZoomIn}
             onZoomOut={handleZoomOut}
@@ -171,6 +200,7 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
             clients={clients}
             selectedClientId={selectedClientId}
             onSelectClient={setSelectedClientId}
+            onToggleIsolateClient={handleToggleIsolateClient}
             amberSeries={amberSeries}
             tealSeries={tealSeries}
             roundCount={roundCount}
