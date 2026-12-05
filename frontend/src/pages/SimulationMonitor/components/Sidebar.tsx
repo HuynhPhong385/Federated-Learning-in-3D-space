@@ -5,9 +5,20 @@ interface SidebarProps {
   onSelectNav: (id: SidebarNavId) => void;
   onLogout: () => void;
   isCollapsed: boolean;
+  /** Số sự cố đang mở, hiển thị badge trên mục "Sự cố & Tấn công" */
+  incidentCount?: number;
+  /** Số kịch bản inject lỗi đang hoạt động */
+  activeFaultCount?: number;
 }
 
-export function Sidebar({ activeNav, onSelectNav, onLogout, isCollapsed }: SidebarProps) {
+export function Sidebar({
+  activeNav,
+  onSelectNav,
+  onLogout,
+  isCollapsed,
+  incidentCount = 0,
+  activeFaultCount = 0,
+}: SidebarProps) {
   if (isCollapsed) {
     return null;
   }
@@ -154,6 +165,60 @@ export function Sidebar({ activeNav, onSelectNav, onLogout, isCollapsed }: Sideb
                 </svg>
               </span>
               <span className="sim-nav-label">Biểu đồ trực tiếp</span>
+            </button>
+
+            <button
+              type="button"
+              className={`sim-nav-item ${activeNav === 'incidents' ? 'is-active' : ''}`}
+              onClick={() => onSelectNav('incidents')}
+            >
+              <span className="sim-nav-icon">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6l8-4z" />
+                  <path d="M12 8v4.5" />
+                  <circle cx="12" cy="15.8" r="0.6" fill="currentColor" />
+                </svg>
+              </span>
+              <span className="sim-nav-label">Sự cố &amp; Tấn công</span>
+              {incidentCount > 0 && (
+                <span className="sim-nav-badge">{incidentCount > 99 ? '99+' : incidentCount}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`sim-nav-item ${activeNav === 'fault-injection' ? 'is-active' : ''}`}
+              onClick={() => onSelectNav('fault-injection')}
+            >
+              <span className="sim-nav-icon">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                </svg>
+              </span>
+              <span className="sim-nav-label">Tiêm lỗi &amp; Tấn công</span>
+              {activeFaultCount > 0 && (
+                <span className="sim-nav-badge is-warn">
+                  {activeFaultCount > 99 ? '99+' : activeFaultCount}
+                </span>
+              )}
             </button>
           </nav>
         </div>
