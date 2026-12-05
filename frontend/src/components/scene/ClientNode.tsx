@@ -1,40 +1,48 @@
-import { STATUS_COLORS, type ClientStatus } from './sceneConstants'
+import { Suspense } from 'react';
+import type { DeviceType, NodeStatus } from '../../types/node';
+import { DeviceModel } from './models/DeviceModel';
+import {
+  CLIENT_MODEL_PATHS,
+  CLIENT_MODEL_SCALES,
+  STATUS_COLORS,
+} from './sceneConstants';
 
-export interface ClientNodeProps {
-  id: string
-  position: [number, number, number]
-  status?: ClientStatus
+interface ClientNodeProps {
+  id: string;
+  deviceType: DeviceType;
+  status: NodeStatus;
+  position: [number, number, number];
 }
 
-/**
- * Khối 3D đại diện cho một thiết bị Client (Edge/IoT) trong mạng FL.
- * Màu sắc thay đổi theo trạng thái hoạt động truyền qua props.
- */
+function ClientPlaceholder({ color }: { color: string }) {
+  return (
+    <mesh position={[0, 0.5, 0]}>
+      <sphereGeometry args={[0.45, 16, 16]} />
+      <meshStandardMaterial color={color} wireframe />
+    </mesh>
+  );
+}
+
 export function ClientNode({
   id,
+  deviceType,
+  status,
   position,
-  status = 'online',
 }: ClientNodeProps) {
-  const color = STATUS_COLORS[status]
+  const modelPath = CLIENT_MODEL_PATHS[deviceType];
+  const scale = CLIENT_MODEL_SCALES[deviceType];
+  const statusColor = STATUS_COLORS[status];
 
   return (
-    <group name={id} position={position}>
-      {/* Đế thiết bị */}
-      <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.45, 0.55, 0.24, 16]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.4} roughness={0.5} />
-      </mesh>
+    <group position={position} name={`client-${id}`}>
+      <Suspense fallback={<ClientPlaceholder color={statusColor} />}>
+        <DeviceModel modelPath={modelPath} scale={scale} />
+      </Suspense>
 
-      {/* Khối hiển thị trạng thái node */}
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <boxGeometry args={[0.6, 0.6, 0.6]} />
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={status === 'offline' ? 0.05 : 0.35}
-          roughness={0.35}
-        />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.55, 0.72, 24]} />
+        <meshBasicMaterial color={statusColor} transparent opacity={0.9} />
       </mesh>
     </group>
-  )
+  );
 }
