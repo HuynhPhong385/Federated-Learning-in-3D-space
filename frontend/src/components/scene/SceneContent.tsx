@@ -8,8 +8,8 @@ import {
   SERVER_MODEL_PATH,
 } from './sceneConstants';
 
-useGLTF.preload(SERVER_MODEL_PATH);
-Object.values(CLIENT_MODEL_PATHS).forEach((path) => useGLTF.preload(path));
+//useGLTF.preload(SERVER_MODEL_PATH);
+//Object.values(CLIENT_MODEL_PATHS).forEach((path) => useGLTF.preload(path));
 
 const SHOWCASE_CLIENTS: ClientNodeData[] = [
   { id: 'c1', label: 'IoT Sensor', deviceType: 'iot', status: 'online', position: [5, 0, 0] },

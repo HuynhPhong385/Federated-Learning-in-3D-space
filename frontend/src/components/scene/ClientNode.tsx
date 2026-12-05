@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { DeviceType, NodeStatus } from '../../types/node';
 import { DeviceModel } from './models/DeviceModel';
+import { ModelErrorBoundary } from './models/ModelErrorBoundary';
 import {
   CLIENT_MODEL_PATHS,
   CLIENT_MODEL_SCALES,
@@ -35,9 +36,11 @@ export function ClientNode({
 
   return (
     <group position={position} name={`client-${id}`}>
-      <Suspense fallback={<ClientPlaceholder color={statusColor} />}>
-        <DeviceModel modelPath={modelPath} scale={scale} />
-      </Suspense>
+      <ModelErrorBoundary fallback={<ClientPlaceholder color={statusColor} />}>
+        <Suspense fallback={<ClientPlaceholder color={statusColor} />}>
+          <DeviceModel modelPath={modelPath} scale={scale} />
+        </Suspense>
+      </ModelErrorBoundary>
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[0.55, 0.72, 24]} />

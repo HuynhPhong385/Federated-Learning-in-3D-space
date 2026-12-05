@@ -1,6 +1,8 @@
 export type DeviceType = 'iot' | 'mobile' | 'edge' | 'car';
 
-export type NodeStatus = 'online' | 'offline' | 'training' | 'uploading';
+export type ClientStatus = 'online' | 'training' | 'uploading' | 'offline';
+
+export type NodeStatus = ClientStatus;
 
 export interface ClientNodeData {
     id: string;
