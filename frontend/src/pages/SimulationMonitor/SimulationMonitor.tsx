@@ -10,6 +10,11 @@ import {
   INITIAL_TEAL_SERIES,
 } from '../../data/simulationMockData';
 import type { UserSession } from '../../types/auth.types';
+import {
+  loadAppSettings,
+  saveAppSettings,
+  type AppSettings,
+} from '../../types/settings.types';
 import type {
   AggregationAlgorithm,
   BuilderLink,
@@ -28,6 +33,7 @@ import type {
 import { useIncidentFeed } from '../../hooks/useIncidentFeed';
 import { FaultInjection } from '../FaultInjection/FaultInjection';
 import { IncidentMonitor } from '../IncidentMonitor/IncidentMonitor';
+import { Settings } from '../Settings/Settings';
 import { TopologyBuilder } from '../TopologyBuilder/TopologyBuilder';
 import { RightHudPanel } from './components/RightHudPanel';
 import { Sidebar } from './components/Sidebar';
@@ -38,10 +44,24 @@ import './SimulationMonitor.css';
 
 interface SimulationMonitorProps {
   session: UserSession;
+  onUpdateProfile: (patch: { username: string; email?: string; clusterId: string }) => {
+    ok: boolean;
+    message: string;
+  };
+  onChangePassword: (currentPassword: string, newPassword: string) => {
+    ok: boolean;
+    message: string;
+  };
   onLogout: () => void;
 }
 
-export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps) {
+export function SimulationMonitor({
+  session,
+  onUpdateProfile,
+  onChangePassword,
+  onLogout,
+}: SimulationMonitorProps) {
+  const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
   const [activeNav, setActiveNav] = useState<SidebarNavId>('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isTopologyOpen, setIsTopologyOpen] = useState(true);
@@ -50,7 +70,7 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
   const [selectedClientId, setSelectedClientId] = useState<string | null>('client-1');
 
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>('paused');
-  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(() => loadAppSettings().defaultSpeed);
   const [roundCount, setRoundCount] = useState<number>(8);
 
   const [amberSeries, setAmberSeries] = useState<TelemetryPoint[]>(INITIAL_AMBER_SERIES);
@@ -61,7 +81,18 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
 
   // Kịch bản Inject lỗi & phòng thủ (Attack & Fault Simulation Core)
   const [injectedFaults, setInjectedFaults] = useState<InjectedFault[]>([]);
-  const [defense, setDefense] = useState<DefenseMechanism>('none');
+  const [defense, setDefense] = useState<DefenseMechanism>(() => loadAppSettings().defaultDefense);
+
+  const handleUpdateSettings = (next: AppSettings) => {
+    setSettings(next);
+    saveAppSettings(next);
+    if (next.defaultDefense !== settings.defaultDefense) {
+      setDefense(next.defaultDefense);
+    }
+    if (next.defaultSpeed !== settings.defaultSpeed) {
+      setSpeed(next.defaultSpeed);
+    }
+  };
 
   // Luồng sự cố & tấn công chạy nền theo vòng huấn luyện (kể cả khi đang ở trang khác)
   const {
@@ -399,13 +430,13 @@ export function SimulationMonitor({ session, onLogout }: SimulationMonitorProps)
     );
   };
 
-const handleZoomIn = () => {
-    setZoom((prev) => Math.min(2.0, Number((prev + 0.12).toFixed(2))));
+  const handleZoomIn = () => {
+    setZoom((prev) => Math.min(2.0, Number((prev + settings.zoomStep).toFixed(2))));
   };
 
   const handleZoomOut = () => {
-    setZoom((prev) => Math.max(0.35, Number((prev - 0.12).toFixed(2))));
-  };  
+    setZoom((prev) => Math.max(0.35, Number((prev - settings.zoomStep).toFixed(2))));
+  };
 
   const handleResetView = () => {
     setZoom(1);
@@ -442,6 +473,15 @@ const handleZoomIn = () => {
           session={session}
           onToggleTopology={handleToggleTopology}
           onResetCamera={handleResetView}
+          onOpenSettings={() => setActiveNav('settings')}
+          onOpenIncidents={() => setActiveNav('incidents')}
+          language={settings.language}
+          onToggleLanguage={() =>
+            handleUpdateSettings({
+              ...settings,
+              language: settings.language === 'vi' ? 'en' : 'vi',
+            })
+          }
           notificationCount={warningCount + openIncidentCount}
         />
 
@@ -486,6 +526,15 @@ const handleZoomIn = () => {
             onInspectClient={handleInspectClientIn3D}
             onOpenIncidents={() => setActiveNav('incidents')}
           />
+        ) : activeNav === 'settings' ? (
+          <Settings
+            session={session}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onUpdateProfile={onUpdateProfile}
+            onChangePassword={onChangePassword}
+            onLogout={onLogout}
+          />
         ) : (
           <div className="sim-workspace">
             <TopologyPanel
@@ -511,6 +560,12 @@ const handleZoomIn = () => {
               pan={pan}
               onPanChange={setPan}
               onResetView={handleResetView}
+              showGrid={settings.showGrid}
+              showWeightVfx={settings.showWeightVfx}
+              showNodeLabels={settings.showNodeLabels}
+              showFpsCounter={settings.showFpsCounter}
+              clusterLabel={session.clusterId}
+              algorithmLabel={settings.defaultAlgorithm}
             />
 
             <RightHudPanel

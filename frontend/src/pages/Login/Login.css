@@ -118,6 +118,16 @@
   margin-bottom: 1rem;
 }
 
+.success-banner {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 0.825rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
+
 .form-group {
   margin-bottom: 1.15rem;
 }

@@ -1,9 +1,14 @@
 import type { UserSession } from '../../../types/auth.types';
+import type { AppLanguage } from '../../../types/settings.types';
 
 interface TopHeaderProps {
   session: UserSession;
   onToggleTopology: () => void;
   onResetCamera: () => void;
+  onOpenSettings: () => void;
+  onOpenIncidents: () => void;
+  language: AppLanguage;
+  onToggleLanguage: () => void;
   notificationCount: number;
 }
 
@@ -11,6 +16,10 @@ export function TopHeader({
   session,
   onToggleTopology,
   onResetCamera,
+  onOpenSettings,
+  onOpenIncidents,
+  language,
+  onToggleLanguage,
   notificationCount,
 }: TopHeaderProps) {
   return (
@@ -65,7 +74,7 @@ export function TopHeader({
       <div className="sim-header-right">
         <div
           className="sim-user-avatar"
-          title={`${session.username} (${session.role} • ${session.clusterId})`}
+          title={`${session.username} (${session.clusterId})`}
         >
           <svg width="32" height="32" viewBox="0 0 36 36" fill="none">
             <circle cx="18" cy="18" r="18" fill="#FDE68A" />
@@ -74,7 +83,13 @@ export function TopHeader({
           </svg>
         </div>
 
-        <button type="button" className="sim-header-icon-btn" title="Cài đặt" aria-label="Settings">
+        <button
+          type="button"
+          className="sim-header-icon-btn"
+          onClick={onOpenSettings}
+          title="Cài đặt hệ thống"
+          aria-label="Settings"
+        >
           <svg
             width="19"
             height="19"
@@ -93,7 +108,8 @@ export function TopHeader({
         <button
           type="button"
           className="sim-header-icon-btn sim-notify-btn"
-          title="Thông báo"
+          onClick={onOpenIncidents}
+          title="Sự cố & Thông báo"
           aria-label="Notifications"
         >
           <svg
@@ -112,14 +128,24 @@ export function TopHeader({
           {notificationCount > 0 && <span className="sim-notify-badge">{notificationCount}</span>}
         </button>
 
-        <button type="button" className="sim-lang-btn" title="Tiếng Việt" aria-label="Ngôn ngữ Tiếng Việt">
-          <svg width="22" height="22" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10" fill="#DA251D" />
-            <polygon
-              points="12,6.2 13.4,10.3 17.7,10.3 14.2,12.8 15.5,16.9 12,14.4 8.5,16.9 9.8,12.8 6.3,10.3 10.6,10.3"
-              fill="#FFCD00"
-            />
-          </svg>
+        <button
+          type="button"
+          className="sim-lang-btn"
+          onClick={onToggleLanguage}
+          title={language === 'vi' ? 'Tiếng Việt (Bấm để đổi sang EN)' : 'English (Click to switch VI)'}
+          aria-label={language === 'vi' ? 'Ngôn ngữ Tiếng Việt' : 'English language'}
+        >
+          {language === 'vi' ? (
+            <svg width="22" height="22" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" fill="#DA251D" />
+              <polygon
+                points="12,6.2 13.4,10.3 17.7,10.3 14.2,12.8 15.5,16.9 12,14.4 8.5,16.9 9.8,12.8 6.3,10.3 10.6,10.3"
+                fill="#FFCD00"
+              />
+            </svg>
+          ) : (
+            <span className="sim-lang-en-pill">EN</span>
+          )}
         </button>
       </div>
     </header>

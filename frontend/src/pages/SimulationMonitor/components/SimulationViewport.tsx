@@ -29,6 +29,12 @@ interface SimulationViewportProps {
   pan: { x: number; y: number };
   onPanChange: (next: { x: number; y: number }) => void;
   onResetView: () => void;
+  showGrid?: boolean;
+  showWeightVfx?: boolean;
+  showNodeLabels?: boolean;
+  showFpsCounter?: boolean;
+  clusterLabel?: string;
+  algorithmLabel?: string;
 }
 
 const BASE_W = 1200;
@@ -128,13 +134,40 @@ export function SimulationViewport({
   pan,
   onPanChange,
   onResetView,
+  showGrid = true,
+  showWeightVfx = true,
+  showNodeLabels = true,
+  showFpsCounter = false,
+  clusterLabel = 'CLUSTER-01',
+  algorithmLabel = 'FedAvg',
 }: SimulationViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: BASE_W, height: BASE_H });
   const [isPanMode, setIsPanMode] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fps, setFps] = useState<number>(60);
   const dragOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+
+  useEffect(() => {
+    if (!showFpsCounter) return undefined;
+    let rafId = 0;
+    let frames = 0;
+    let lastTime = performance.now();
+
+    const loop = (now: number) => {
+      frames += 1;
+      if (now - lastTime >= 500) {
+        setFps(Math.round((frames * 1000) / (now - lastTime)));
+        frames = 0;
+        lastTime = now;
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [showFpsCounter]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -271,7 +304,10 @@ export function SimulationViewport({
       <div className="sim-viewport-hud-badge">
         <div className="sim-hud-status-line">
           <span className={`sim-status-pulse ${isPlaying ? 'is-running' : ''}`} />
-          <strong>CLUSTER-01 • FedAvg</strong>
+          <strong>
+            {clusterLabel} • {algorithmLabel}
+          </strong>
+          {showFpsCounter && <span className="sim-hud-fps-tag">{fps} FPS</span>}
           <span className="sim-hud-zoom-tag">{Math.round(zoom * 100)}%</span>
         </div>
         <div className="sim-hud-legend">
@@ -473,6 +509,7 @@ export function SimulationViewport({
           </defs>
 
           {/* 1. Lưới mặt phẳng đẳng cự mở rộng theo vùng tầm nhìn */}
+          {showGrid && (
           <g className="sim-iso-grid" mask="url(#iso-grid-mask)">
             {gxIndices.map((gx) => {
               const start = toIso(gx, visibleGridBounds.minGy);
@@ -516,6 +553,7 @@ export function SimulationViewport({
               );
             })}
           </g>
+          )}
 
           {/* 2. Các đường kết nối nét đứt từ Client về Global Server */}
           <g className="sim-iso-links">
@@ -538,7 +576,7 @@ export function SimulationViewport({
                     strokeOpacity={isSelected ? 0.95 : 0.65}
                     strokeDasharray={isIsolated ? '2 6' : '5 4'}
                   />
-                  {isPlaying && !isIsolated && (
+                  {isPlaying && !isIsolated && showWeightVfx && (
                     <circle r="3.6" fill={palette.dot} filter="url(#soft-glow)">
                       <animateMotion dur={pulseDuration} repeatCount="indefinite">
                         <mpath href={`#${pathId}`} />
@@ -554,7 +592,7 @@ export function SimulationViewport({
           <g className="sim-iso-server">
             <ellipse cx={serverCenter.x} cy={serverCenter.y} rx="145" ry="84" fill="url(#server-aura)" />
 
-            {isPlaying && (
+            {isPlaying && showWeightVfx && (
               <ellipse
                 cx={serverCenter.x}
                 cy={serverCenter.y}
@@ -724,6 +762,7 @@ export function SimulationViewport({
                   />
 
                   {/* Nhãn nổi CLIENT_X */}
+                  {showNodeLabels && (
                   <g transform={`translate(${pos.x - badgeWidth / 2}, ${pos.y - 50})`}>
                     <rect
                       width={badgeWidth}
@@ -750,6 +789,7 @@ export function SimulationViewport({
                         : client.nodeLabel}
                     </text>
                   </g>
+                  )}
                 </g>
               );
             })}
