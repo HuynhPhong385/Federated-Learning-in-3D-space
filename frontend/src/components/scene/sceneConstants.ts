@@ -10,6 +10,8 @@ export const STATUS_COLORS: Record<ClientStatus, string> = {
   online: '#38bdf8',
   training: '#22c55e',
   uploading: '#f59e0b',
+  evaluating: '#a855f7',
+  failed: '#ef4444',
   offline: '#64748b',
 };
 
@@ -26,5 +28,5 @@ export const CLIENT_MODEL_SCALES: Record<DeviceType, number> = {
   iot: 1.0,
   mobile: 1.0,
   edge: 1.0,
-  car: 1.0,
+  car: 0.9,
 };

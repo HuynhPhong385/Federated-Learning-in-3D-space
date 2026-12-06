@@ -43,7 +43,7 @@ export function ClientNode({
       </ModelErrorBoundary>
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[0.55, 0.72, 24]} />
+        <ringGeometry args={[0.72, 0.88, 32]} />
         <meshBasicMaterial color={statusColor} transparent opacity={0.9} />
       </mesh>
     </group>

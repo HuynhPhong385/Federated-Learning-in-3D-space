@@ -1,29 +1,31 @@
-import { SceneCanvas } from './components/scene/SceneCanvas'
+import { SceneCanvas } from './components/scene/SceneCanvas';
 import {
   SERVER_COLOR,
   STATUS_COLORS,
   type ClientStatus,
-} from './components/scene/sceneConstants'
+} from './components/scene/sceneConstants';
 
 interface LegendItem {
-  label: string
-  color: string
+  label: string;
+  color: string;
 }
 
 const CLIENT_LEGEND: { status: ClientStatus; label: string }[] = [
   { status: 'training', label: 'Training' },
   { status: 'uploading', label: 'Uploading' },
+  { status: 'evaluating', label: 'Evaluating' },
   { status: 'online', label: 'Online' },
+  { status: 'failed', label: 'Failed' },
   { status: 'offline', label: 'Offline' },
-]
+];
 
 const LEGEND_ITEMS: LegendItem[] = [
-  { label: 'Server Hub', color: SERVER_COLOR },
+  { label: 'Data Center', color: SERVER_COLOR },
   ...CLIENT_LEGEND.map(({ status, label }) => ({
     label,
     color: STATUS_COLORS[status],
   })),
-]
+];
 
 function App() {
   return (
@@ -31,9 +33,9 @@ function App() {
       <SceneCanvas />
 
       <div className="overlay-panel overlay-header">
-        <h1 className="overlay-title">SGOD FL Visualizer · GĐ1 Prototype</h1>
+        <h1 className="overlay-title">SGOD FL Visualizer · GĐ2 3D Assets</h1>
         <p className="overlay-subtitle">
-          3D Federated Learning Topology (1 Server · 6 Clients)
+          1 Server (Data Center) · 6 Clients (IoT, Mobile, Edge, Car)
         </p>
       </div>
 
@@ -54,7 +56,7 @@ function App() {
         </div>
       </div>
     </main>
-  )
+  );
 }
 
-export default App
+export default App;
