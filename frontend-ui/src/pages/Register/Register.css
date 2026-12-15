@@ -1,0 +1,138 @@
+/* Tinh chỉnh bổ sung cho trang Tạo tài khoản (kế thừa bố cục từ Login.css) */
+.register-form-panel {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.register-card .top-brand-icon {
+  margin-bottom: 1.25rem;
+}
+
+.register-header {
+  margin-bottom: 1.25rem;
+}
+
+.register-divider {
+  margin: 1.15rem 0;
+}
+
+.register-field {
+  margin-bottom: 0.9rem;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.form-input.has-toggle {
+  padding-right: 2.65rem;
+}
+
+.form-input.is-invalid {
+  border-color: var(--danger-color);
+}
+
+.form-input.is-invalid:focus {
+  border-color: var(--danger-color);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0.6rem;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.18s, background-color 0.18s;
+}
+
+.password-toggle-btn:hover {
+  color: var(--brand-dark);
+  background-color: #f1f5f9;
+}
+
+.password-strength {
+  margin-top: 0.45rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.strength-bars {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.strength-bar {
+  height: 4px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  transition: background-color 0.2s;
+}
+
+.strength-bar.is-level-1 {
+  background-color: #ef4444;
+}
+
+.strength-bar.is-level-2 {
+  background-color: #f59e0b;
+}
+
+.strength-bar.is-level-3 {
+  background-color: #10b981;
+}
+
+.strength-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.strength-label.is-level-1 {
+  color: #dc2626;
+}
+
+.strength-label.is-level-2 {
+  color: #d97706;
+}
+
+.strength-label.is-level-3 {
+  color: #059669;
+}
+
+.field-hint-error {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--danger-color);
+}
+
+.register-terms {
+  margin: 0.75rem 0 1.15rem;
+  font-size: 0.8rem;
+}
+
+.register-footer {
+  margin-top: 1.5rem;
+}
+
+.success-banner {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 0.825rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
