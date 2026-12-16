@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import type { EdgeClientNode, TelemetryPoint } from '../../../types/simulation.types';
+import { HudKpiCards } from './HudKpiCards';
 
 interface RightHudPanelProps {
   clients: EdgeClientNode[];
@@ -9,6 +10,9 @@ interface RightHudPanelProps {
   amberSeries: TelemetryPoint[];
   tealSeries: TelemetryPoint[];
   roundCount: number;
+  modelParamsLabel?: string;
+  /** Slot để Dev 9 cắm TrainingMetricsChart & SystemMetricsChart */
+  chartsSlot?: ReactNode;
 }
 
 interface MetricChartCardProps {
@@ -54,7 +58,6 @@ function MetricChartCard({ title, variant, series }: MetricChartCardProps) {
         </span>
       </div>
 
-      {/* Giá trị số hiện tại + Delta */}
       <div className="sim-metric-readout">
         <strong className="sim-metric-big-num">
           {activePoint ? `${activePoint.value.toFixed(1)}%` : '--'}
@@ -64,7 +67,6 @@ function MetricChartCard({ title, variant, series }: MetricChartCardProps) {
         </span>
       </div>
 
-      {/* Biểu đồ có trục Y & điểm tương tác */}
       <div className="sim-metric-chart-grid">
         <div className="sim-y-axis">
           <span>100</span>
@@ -84,7 +86,6 @@ function MetricChartCard({ title, variant, series }: MetricChartCardProps) {
             </linearGradient>
           </defs>
 
-          {/* Đường lưới ngang chuẩn */}
           <line x1="0" y1="1" x2={width} y2="1" stroke="#243047" strokeDasharray="3 3" />
           <line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke="#243047" strokeDasharray="3 3" />
           <line x1="0" y1={height - 1} x2={width} y2={height - 1} stroke="#2D3B55" />
@@ -94,7 +95,6 @@ function MetricChartCard({ title, variant, series }: MetricChartCardProps) {
             <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" />
           )}
 
-          {/* Vạch gióng & điểm tròn khi hover */}
           {activePoint && (
             <>
               <line
@@ -117,7 +117,6 @@ function MetricChartCard({ title, variant, series }: MetricChartCardProps) {
             </>
           )}
 
-          {/* Vùng bắt sự kiện hover theo cột */}
           {coords.map((c, idx) => {
             const sliceW = width / Math.max(1, coords.length);
             return (
@@ -147,7 +146,11 @@ export function RightHudPanel({
   amberSeries,
   tealSeries,
   roundCount,
+  modelParamsLabel = '1.2M',
+  chartsSlot,
 }: RightHudPanelProps) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+
   const activeClients = clients.filter((c) => c.status !== 'isolated');
   const avgAccuracy =
     activeClients.length > 0
@@ -162,159 +165,180 @@ export function RightHudPanel({
     return 'is-normal';
   };
 
+  // Ngăn sự kiện chuột/cuộn bên trong HUD lọt xuống SimulationViewport (OrbitControls / Pan-Zoom)
+  const stopViewportPropagation = (e: SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
   return (
-    <aside className="sim-hud-panel" aria-label="Bảng thông số hệ thống">
-      {/* 1. Khối KPI trên cùng với icon thực tế */}
-      <div className="sim-hud-kpis">
-        <div className="sim-kpi-item">
-          <div className="sim-kpi-badge is-pink">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-            </svg>
+    <div className="sim-hud-overlay-anchor">
+      <aside
+        className={`sim-hud-panel ${isCollapsed ? 'is-collapsed' : ''}`}
+        aria-label="Bảng thông số hệ thống"
+        onPointerDown={stopViewportPropagation}
+        onMouseDown={stopViewportPropagation}
+        onWheel={stopViewportPropagation}
+      >
+        {/* Thanh điều khiển đầu HUD: Tiêu đề + Nút thu gọn/mở rộng */}
+        <div className="sim-hud-topbar">
+          <div className="sim-hud-topbar-title">
+            <span className="sim-hud-live-dot" />
+            <span>HUD Giám sát</span>
+            <span className="sim-round-pill">Vòng #{roundCount}</span>
           </div>
-          <div className="sim-kpi-meta">
-            <span className="sim-kpi-label">THAM SỐ</span>
-            <strong className="sim-kpi-value">1.2M</strong>
-          </div>
+
+          <button
+            type="button"
+            className="sim-hud-collapse-btn"
+            onClick={() => setIsCollapsed((prev) => !prev)}
+            aria-expanded={!isCollapsed}
+            title={isCollapsed ? 'Mở rộng bảng thông số' : 'Thu gọn để xem toàn cảnh 3D'}
+          >
+            {isCollapsed ? (
+              <>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                <span>Mở HUD</span>
+              </>
+            ) : (
+              <>
+                <span>Thu gọn</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="sim-kpi-item">
-          <div className="sim-kpi-badge is-blue">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <rect x="4" y="4" width="16" height="16" rx="2" />
-              <rect x="9" y="9" width="6" height="6" />
-            </svg>
-          </div>
-          <div className="sim-kpi-meta">
-            <span className="sim-kpi-label">NODE HOẠT ĐỘNG</span>
-            <strong className="sim-kpi-value">
-              {activeClients.length}/{clients.length}
-            </strong>
-          </div>
-        </div>
+        {/* 1. Khối KPI trên cùng (luôn hiện ở dạng gọn khi thu nhỏ, hoặc đầy đủ khi mở) */}
+        <HudKpiCards
+          modelParamsLabel={modelParamsLabel}
+          activeNodeCount={activeClients.length}
+          totalNodeCount={clients.length}
+          avgAccuracy={avgAccuracy}
+          compact={isCollapsed}
+        />
 
-        <div className="sim-kpi-item">
-          <div className="sim-kpi-badge is-amber">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
-          </div>
-          <div className="sim-kpi-meta">
-            <span className="sim-kpi-label">CHÍNH XÁC</span>
-            <strong className="sim-kpi-value">{avgAccuracy.toFixed(1)}%</strong>
-          </div>
-        </div>
-      </div>
+        {/* Phần thân chi tiết: Ẩn khi thu gọn để giải phóng tầm nhìn 3D */}
+        {!isCollapsed && (
+          <div className="sim-hud-scroll-body">
+            {/* 2. Khối Biểu đồ Chỉ số hệ thống (ưu tiên slot của Dev 9 nếu có) */}
+            <div className="sim-hud-section sim-metrics-section">
+              <div className="sim-section-heading-row">
+                <h3 className="sim-section-title">Chỉ số hệ thống</h3>
+                <span className="sim-round-pill">Vòng #{roundCount}</span>
+              </div>
 
-      {/* 2. Khối Biểu đồ Chỉ số hệ thống */}
-      <div className="sim-hud-section sim-metrics-section">
-        <div className="sim-section-heading-row">
-          <h3 className="sim-section-title">Chỉ số hệ thống</h3>
-          <span className="sim-round-pill">Vòng #{roundCount}</span>
-        </div>
-
-        <MetricChartCard title="TỶ LỆ MẤT MÁT • %" variant="amber" series={amberSeries} />
-        <MetricChartCard title="SAI SỐ HỘI TỤ • %" variant="teal" series={tealSeries} />
-      </div>
-
-      {/* 3. Thẻ Inspector chi tiết Node đang chọn */}
-      {selectedClient && (
-        <div className="sim-hud-section sim-inspector-section">
-          <div className="sim-inspector-header">
-            <div className="sim-inspector-title-group">
-              <span className={`sim-topology-status-dot status-${selectedClient.status}`} />
-              <strong>{selectedClient.label}</strong>
-              <span className="sim-inspector-tag">
-                {selectedClient.status === 'isolated'
-                  ? 'Đã cô lập'
-                  : selectedClient.status === 'warning'
-                    ? 'Tải cao'
-                    : 'Ổn định'}
-              </span>
+              {chartsSlot ?? (
+                <>
+                  <MetricChartCard title="TỶ LỆ MẤT MÁT • %" variant="amber" series={amberSeries} />
+                  <MetricChartCard title="SAI SỐ HỘI TỤ • %" variant="teal" series={tealSeries} />
+                </>
+              )}
             </div>
 
-            <button
-              type="button"
-              className={`sim-isolate-btn ${selectedClient.status === 'isolated' ? 'is-restore' : ''}`}
-              onClick={() => onToggleIsolateClient(selectedClient.id)}
-            >
-              {selectedClient.status === 'isolated' ? 'Kết nối lại' : 'Cô lập node'}
-            </button>
-          </div>
-
-          <div className="sim-inspector-grid">
-            <div className="sim-inspector-stat">
-              <span>Độ chính xác</span>
-              <strong>{selectedClient.accuracy.toFixed(1)}%</strong>
-            </div>
-            <div className="sim-inspector-stat">
-              <span>Loss cục bộ</span>
-              <strong>{selectedClient.loss.toFixed(2)}</strong>
-            </div>
-            <div className="sim-inspector-stat">
-              <span>Độ trễ</span>
-              <strong>{selectedClient.latencyMs} ms</strong>
-            </div>
-            <div className="sim-inspector-stat">
-              <span>Dữ liệu mẫu</span>
-              <strong>{(selectedClient.samplesCount / 1000).toFixed(1)}k</strong>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 4. Khối Tài nguyên Thiết bị biên (Đủ 8 node + Hiện % + Màu cảnh báo) */}
-      <div className="sim-hud-section sim-clients-section">
-        <div className="sim-clients-header">
-          <span className="sim-clients-title">Thiết bị biên ({clients.length})</span>
-          <span className="sim-clients-subtitle">CPU / RAM</span>
-        </div>
-
-        <div className="sim-client-bars-list">
-          {clients.map((client) => {
-            const isSelected = selectedClientId === client.id;
-            const isIsolated = client.status === 'isolated';
-
-            return (
-              <button
-                key={client.id}
-                type="button"
-                className={`sim-client-bar-card ${isSelected ? 'is-selected' : ''} ${
-                  isIsolated ? 'is-isolated' : ''
-                }`}
-                onClick={() => onSelectClient(client.id)}
-              >
-                <span className="sim-client-bar-name">{client.label}</span>
-
-                <div className="sim-client-meters">
-                  <div className="sim-meter-row">
-                    <span className="sim-meter-label">CPU</span>
-                    <div className="sim-meter-track">
-                      <div
-                        className={`sim-meter-fill ${getUsageTone(client.cpuUsage)}`}
-                        style={{ width: `${Math.min(100, Math.max(5, client.cpuUsage))}%` }}
-                      />
-                    </div>
-                    <span className="sim-meter-pct">{client.cpuUsage}%</span>
+            {/* 3. Thẻ Inspector chi tiết Node đang chọn */}
+            {selectedClient && (
+              <div className="sim-hud-section sim-inspector-section">
+                <div className="sim-inspector-header">
+                  <div className="sim-inspector-title-group">
+                    <span className={`sim-topology-status-dot status-${selectedClient.status}`} />
+                    <strong>{selectedClient.label}</strong>
+                    <span className="sim-inspector-tag">
+                      {selectedClient.status === 'isolated'
+                        ? 'Đã cô lập'
+                        : selectedClient.status === 'warning'
+                          ? 'Tải cao'
+                          : 'Ổn định'}
+                    </span>
                   </div>
 
-                  <div className="sim-meter-row">
-                    <span className="sim-meter-label">RAM</span>
-                    <div className="sim-meter-track">
-                      <div
-                        className={`sim-meter-fill is-ram ${getUsageTone(client.ramUsage)}`}
-                        style={{ width: `${Math.min(100, Math.max(5, client.ramUsage))}%` }}
-                      />
-                    </div>
-                    <span className="sim-meter-pct">{client.ramUsage}%</span>
+                  <button
+                    type="button"
+                    className={`sim-isolate-btn ${selectedClient.status === 'isolated' ? 'is-restore' : ''}`}
+                    onClick={() => onToggleIsolateClient(selectedClient.id)}
+                  >
+                    {selectedClient.status === 'isolated' ? 'Kết nối lại' : 'Cô lập node'}
+                  </button>
+                </div>
+
+                <div className="sim-inspector-grid">
+                  <div className="sim-inspector-stat">
+                    <span>Độ chính xác</span>
+                    <strong>{selectedClient.accuracy.toFixed(1)}%</strong>
+                  </div>
+                  <div className="sim-inspector-stat">
+                    <span>Loss cục bộ</span>
+                    <strong>{selectedClient.loss.toFixed(2)}</strong>
+                  </div>
+                  <div className="sim-inspector-stat">
+                    <span>Độ trễ</span>
+                    <strong>{selectedClient.latencyMs} ms</strong>
+                  </div>
+                  <div className="sim-inspector-stat">
+                    <span>Dữ liệu mẫu</span>
+                    <strong>{(selectedClient.samplesCount / 1000).toFixed(1)}k</strong>
                   </div>
                 </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </aside>
+              </div>
+            )}
+
+            {/* 4. Khối Tài nguyên Thiết bị biên */}
+            <div className="sim-hud-section sim-clients-section">
+              <div className="sim-clients-header">
+                <span className="sim-clients-title">Thiết bị biên ({clients.length})</span>
+                <span className="sim-clients-subtitle">CPU / RAM</span>
+              </div>
+
+              <div className="sim-client-bars-list">
+                {clients.map((client) => {
+                  const isSelected = selectedClientId === client.id;
+                  const isIsolated = client.status === 'isolated';
+
+                  return (
+                    <button
+                      key={client.id}
+                      type="button"
+                      className={`sim-client-bar-card ${isSelected ? 'is-selected' : ''} ${
+                        isIsolated ? 'is-isolated' : ''
+                      }`}
+                      onClick={() => onSelectClient(client.id)}
+                    >
+                      <span className="sim-client-bar-name">{client.label}</span>
+
+                      <div className="sim-client-meters">
+                        <div className="sim-meter-row">
+                          <span className="sim-meter-label">CPU</span>
+                          <div className="sim-meter-track">
+                            <div
+                              className={`sim-meter-fill ${getUsageTone(client.cpuUsage)}`}
+                              style={{ width: `${Math.min(100, Math.max(5, client.cpuUsage))}%` }}
+                            />
+                          </div>
+                          <span className="sim-meter-pct">{client.cpuUsage}%</span>
+                        </div>
+
+                        <div className="sim-meter-row">
+                          <span className="sim-meter-label">RAM</span>
+                          <div className="sim-meter-track">
+                            <div
+                              className={`sim-meter-fill is-ram ${getUsageTone(client.ramUsage)}`}
+                              style={{ width: `${Math.min(100, Math.max(5, client.ramUsage))}%` }}
+                            />
+                          </div>
+                          <span className="sim-meter-pct">{client.ramUsage}%</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
   );
 }

@@ -1285,3 +1285,146 @@
     width: 260px;
   }
 }
+/* Wrapper định vị nổi bên phải Viewport, không chặn chuột ở vùng trống */
+.sim-hud-overlay-anchor {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+/* Khung chính Glassmorphism */
+.sim-hud-panel {
+  pointer-events: auto;
+  width: 312px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow:
+    0 14px 36px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: width 0.22s ease, background-color 0.22s ease;
+  overflow: hidden;
+}
+
+/* Trạng thái thu gọn: chỉ giữ thanh gọn ở góc trên phải */
+.sim-hud-panel.is-collapsed {
+  width: 248px;
+  max-height: none;
+  background: rgba(15, 23, 42, 0.64);
+}
+
+/* Thanh topbar chứa nút Thu gọn / Mở HUD */
+.sim-hud-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.sim-hud-topbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.sim-hud-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.sim-hud-collapse-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.16s, background-color 0.16s, color 0.16s;
+}
+
+.sim-hud-collapse-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  color: #ffffff;
+}
+
+/* Vùng cuộn độc lập cho biểu đồ & danh sách thiết bị biên */
+.sim-hud-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+/* Các thẻ con bên trong HUD cũng dùng lớp kính mờ nhẹ */
+.sim-hud-panel .sim-kpi-item,
+.sim-hud-panel .sim-hud-section,
+.sim-hud-panel .sim-metric-card,
+.sim-hud-panel .sim-client-bar-card {
+  background: rgba(18, 24, 38, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+/* Chế độ KPI rút gọn khi thu nhỏ panel */
+.sim-hud-kpis.is-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sim-hud-kpis.is-compact .sim-kpi-item {
+  padding: 6px 7px;
+}
+
+.sim-hud-kpis.is-compact .sim-kpi-badge {
+  display: none;
+}
+
+.sim-hud-kpis.is-compact .sim-kpi-label {
+  font-size: 8.5px;
+}
+
+.sim-hud-kpis.is-compact .sim-kpi-value {
+  font-size: 12.5px;
+}
+
+@media (max-width: 900px) {
+  .sim-hud-overlay-anchor {
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .sim-hud-panel {
+    width: 280px;
+  }
+}
