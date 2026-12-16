@@ -1428,3 +1428,143 @@
     width: 280px;
   }
 }
+/* ==================== DEV 9: RECHARTS TELEMETRY STYLES ==================== */
+.dev9-chart-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 6px;
+  background-color: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.dev9-chart-tab {
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+
+.dev9-chart-tab:hover:not(:disabled) {
+  color: #f8fafc;
+}
+
+.dev9-chart-tab.is-active {
+  background-color: rgba(56, 189, 248, 0.22);
+  color: #38bdf8;
+}
+
+.dev9-chart-tab:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dev9-kpi-inline {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dev9-mini-label {
+  display: block;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.dev9-mini-val-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.dev9-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 9.5px;
+  color: #94a3b8;
+}
+
+.dev9-legend-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dev9-legend-row i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.dev9-tooltip {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 155px;
+}
+
+.dev9-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 10.5px;
+  color: #38bdf8;
+}
+
+.dev9-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev9-tooltip-row strong {
+  margin-left: auto;
+  color: #f8fafc;
+}
+
+.dev9-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dev9-tooltip-alert {
+  margin-top: 3px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background-color: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+  font-size: 10px;
+  font-weight: 600;
+}

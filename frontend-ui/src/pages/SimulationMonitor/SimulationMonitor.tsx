@@ -31,6 +31,7 @@ import type {
   TelemetryPoint,
 } from '../../types/simulation.types';
 import { useIncidentFeed } from '../../hooks/useIncidentFeed';
+import { useTelemetryMetrics } from '../../hooks/useTelemetryMetrics';
 import { FaultInjection } from '../FaultInjection/FaultInjection';
 import { IncidentMonitor } from '../IncidentMonitor/IncidentMonitor';
 import { Settings } from '../Settings/Settings';
@@ -38,8 +39,10 @@ import { TopologyBuilder } from '../TopologyBuilder/TopologyBuilder';
 import { RightHudPanel } from './components/RightHudPanel';
 import { Sidebar } from './components/Sidebar';
 import { SimulationViewport } from './components/SimulationViewport';
+import { SystemMetricsChart } from './components/SystemMetricsChart';
 import { TopHeader } from './components/TopHeader';
 import { TopologyPanel } from './components/TopologyPanel';
+import { TrainingMetricsChart } from './components/TrainingMetricsChart';
 import './SimulationMonitor.css';
 
 interface SimulationMonitorProps {
@@ -104,6 +107,17 @@ export function SimulationMonitor({
   } = useIncidentFeed(clients, roundCount);
   const openIncidentCount = incidents.filter((inc) => inc.status === 'active').length;
   const activeFaultCount = injectedFaults.filter((f) => f.status === 'active').length;
+
+  // Chuỗi dữ liệu lịch sử cho 2 biểu đồ Recharts ở HUD bên phải (Dev 9)
+  const { telemetryHistory } = useTelemetryMetrics({
+    clients,
+    selectedClientId,
+    roundCount,
+    amberSeries,
+    tealSeries,
+    incidents,
+  });
+  const selectedClientLabel = clients.find((c) => c.id === selectedClientId)?.label;
 
   const simRef = useRef({ roundCount, clients, injectedFaults, defense });
   useEffect(() => {
@@ -576,6 +590,15 @@ export function SimulationMonitor({
               amberSeries={amberSeries}
               tealSeries={tealSeries}
               roundCount={roundCount}
+              chartsSlot={
+                <>
+                  <TrainingMetricsChart
+                    data={telemetryHistory}
+                    selectedClientLabel={selectedClientLabel}
+                  />
+                  <SystemMetricsChart data={telemetryHistory} />
+                </>
+              }
             />
           </div>
         )}
