@@ -1568,3 +1568,154 @@
   font-size: 10px;
   font-weight: 600;
 }
+/* === FIX TRÀN CHỮ & XUỐNG DÒNG Ở HEADER / KPI CỦA HUD GIÁM SÁT === */
+.sim-hud-panel {
+  box-sizing: border-box;
+  min-width: 312px;
+  max-width: calc(100vw - 24px);
+}
+
+.sim-hud-panel.is-collapsed {
+  width: 304px;
+  min-width: 304px;
+  max-width: calc(100vw - 24px);
+}
+
+.sim-hud-panel .sim-hud-topbar,
+.sim-hud-panel.is-collapsed .sim-hud-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.sim-hud-panel .sim-hud-topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.sim-hud-panel .sim-hud-topbar-title > span:not(.sim-hud-live-dot):not(.sim-round-pill) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-hud-panel .sim-hud-live-dot,
+.sim-hud-panel .sim-round-pill,
+.sim-hud-panel .sim-hud-collapse-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sim-hud-panel .sim-hud-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+}
+
+/* Lưới 3 thẻ KPI giãn đều hết chiều ngang panel, không chừa khoảng đệm hụt hai bên */
+.sim-hud-panel .sim-hud-kpis,
+.sim-hud-panel.is-collapsed .sim-hud-kpis,
+.sim-hud-panel.is-collapsed .sim-hud-kpis.is-compact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 0;
+  box-sizing: border-box;
+}
+
+.sim-hud-panel .sim-hud-kpis .sim-kpi-item {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px 8px;
+}
+
+/* Mở rộng: nhãn chiếm đủ bề ngang hàng trên, icon tròn + số nằm hàng dưới */
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 5px;
+  row-gap: 4px;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-meta {
+  display: contents;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-label {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge {
+  grid-column: 1;
+  grid-row: 2;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-value {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Thu gọn: ẩn icon, xếp dọc nhãn và số gọn trong khung */
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-badge {
+  display: none;
+}
+
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sim-hud-panel .sim-hud-kpis .sim-kpi-label {
+  display: block;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-hud-panel .sim-hud-kpis .sim-kpi-value {
+  display: block;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

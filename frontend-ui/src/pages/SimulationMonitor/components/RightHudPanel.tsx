@@ -10,7 +10,8 @@ interface RightHudPanelProps {
   amberSeries: TelemetryPoint[];
   tealSeries: TelemetryPoint[];
   roundCount: number;
-  modelParamsLabel?: string;
+  globalLoss?: number | null;
+  globalAccuracy?: number | null;
   /** Slot để Dev 9 cắm TrainingMetricsChart & SystemMetricsChart */
   chartsSlot?: ReactNode;
 }
@@ -146,16 +147,25 @@ export function RightHudPanel({
   amberSeries,
   tealSeries,
   roundCount,
-  modelParamsLabel = '1.2M',
+  globalLoss,
+  globalAccuracy,
   chartsSlot,
 }: RightHudPanelProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const activeClients = clients.filter((c) => c.status !== 'isolated');
+  const avgLoss =
+    globalLoss !== undefined
+      ? globalLoss
+      : activeClients.length > 0
+        ? activeClients.reduce((sum, c) => sum + c.loss, 0) / activeClients.length
+        : null;
   const avgAccuracy =
-    activeClients.length > 0
-      ? activeClients.reduce((sum, c) => sum + c.accuracy, 0) / activeClients.length
-      : 0;
+    globalAccuracy !== undefined
+      ? globalAccuracy
+      : activeClients.length > 0
+        ? activeClients.reduce((sum, c) => sum + c.accuracy, 0) / activeClients.length
+        : null;
 
   const selectedClient = clients.find((c) => c.id === selectedClientId) ?? clients[0];
 
@@ -214,7 +224,7 @@ export function RightHudPanel({
 
         {/* 1. Khối KPI trên cùng (luôn hiện ở dạng gọn khi thu nhỏ, hoặc đầy đủ khi mở) */}
         <HudKpiCards
-          modelParamsLabel={modelParamsLabel}
+          avgLoss={avgLoss}
           activeNodeCount={activeClients.length}
           totalNodeCount={clients.length}
           avgAccuracy={avgAccuracy}
@@ -273,7 +283,14 @@ export function RightHudPanel({
                     <span>Loss cục bộ</span>
                     <strong>{selectedClient.loss.toFixed(2)}</strong>
                   </div>
-                  <div className="sim-inspector-stat">
+                  <div
+                    className="sim-inspector-stat"
+                    title={
+                      selectedClient.bandwidthMbps != null
+                        ? `Độ trễ mạng · Băng thông: ${selectedClient.bandwidthMbps.toFixed(1)} Mbps`
+                        : 'Độ trễ mạng'
+                    }
+                  >
                     <span>Độ trễ</span>
                     <strong>{selectedClient.latencyMs} ms</strong>
                   </div>

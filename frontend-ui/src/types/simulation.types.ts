@@ -16,6 +16,7 @@ export interface EdgeClientNode {
   loss: number;
   accuracy: number;
   latencyMs: number;
+  bandwidthMbps?: number;
   samplesCount: number;
 }
 

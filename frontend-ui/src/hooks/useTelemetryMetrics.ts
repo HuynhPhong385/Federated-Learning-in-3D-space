@@ -33,6 +33,7 @@ export interface TelemetryHistoryPoint {
   globalLoss: number | null;
   globalAccuracy: number | null;
   convergenceError: number | null;
+  modelParams: number | null;
   avgCpu: number | null;
   avgRam: number | null;
   avgLatency: number | null;
@@ -74,6 +75,8 @@ interface NodeRoundSnapshot {
 interface RoundEndSummary {
   globalLoss: number | null;
   globalAccuracy: number | null;
+  convergenceError: number | null;
+  modelParams: number | null;
   avgCpu: number | null;
   avgRam: number | null;
   avgLatency: number | null;
@@ -89,6 +92,7 @@ interface MutableRoundBucket {
   round: number;
   completed: boolean;
   totalNodesHint: number | null;
+  modelParams: number | null;
   lastTimestamp: number;
   nodes: Map<number, NodeRoundSnapshot>;
   activeNodesSet: Set<number>;
@@ -100,6 +104,7 @@ interface MutableRoundBucket {
 interface RoundBucketSnapshot {
   round: number;
   totalNodesHint: number | null;
+  modelParams: number | null;
   nodes: NodeRoundSnapshot[];
   activeCount: number;
   roundEnd: RoundEndSummary | null;
@@ -110,6 +115,7 @@ interface LiveTelemetryState {
   buckets: RoundBucketSnapshot[];
   latestNodes: NodeRoundSnapshot[];
   latestRound: number | null;
+  latestModelParams: number | null;
 }
 
 interface MockRoundRecord {
@@ -129,11 +135,20 @@ const EMPTY_LIVE_STATE: LiveTelemetryState = {
   buckets: [],
   latestNodes: [],
   latestRound: null,
+  latestModelParams: null,
 };
 
 function roundTo(value: number, digits: number): number {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
+}
+
+function hashClientSeed(clientId: string): number {
+  let hash = 0;
+  for (let i = 0; i < clientId.length; i += 1) {
+    hash = (hash * 31 + clientId.charCodeAt(i)) % 997;
+  }
+  return hash;
 }
 
 function readOptionalNumber(
@@ -147,6 +162,31 @@ function readOptionalNumber(
     }
   }
   return null;
+}
+
+function readModelParams(metrics: Record<string, unknown>): number | null {
+  const raw = readOptionalNumber(metrics, [
+    'model_params',
+    'num_params',
+    'total_params',
+    'model_parameters',
+    'parameters',
+  ]);
+  return raw !== null && raw > 0 ? Math.round(raw) : null;
+}
+
+export function formatModelParams(count: number | null | undefined): string {
+  if (count == null || !Number.isFinite(count) || count <= 0) return '--';
+  if (count >= 1e9) {
+    return `${(count / 1e9).toFixed(count >= 1e10 ? 0 : 1).replace(/\.0$/, '')}B`;
+  }
+  if (count >= 1e6) {
+    return `${(count / 1e6).toFixed(count >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
+  }
+  if (count >= 1e3) {
+    return `${(count / 1e3).toFixed(count >= 1e4 ? 0 : 1).replace(/\.0$/, '')}K`;
+  }
+  return String(Math.round(count));
 }
 
 function normalizeAccuracy(raw: number | null): number | null {
@@ -165,6 +205,13 @@ function averageNullable(values: Array<number | null>, digits: number): number |
     }
   }
   return count > 0 ? roundTo(sum / count, digits) : null;
+}
+
+function readClientBandwidth(client: EdgeClientNode | null): number | null {
+  if (!client) return null;
+  return typeof client.bandwidthMbps === 'number' && Number.isFinite(client.bandwidthMbps)
+    ? client.bandwidthMbps
+    : null;
 }
 
 export function parseNodeId(clientId: string | null): number | null {
@@ -255,6 +302,7 @@ function buildLiveClients(
       loss: node.loss !== null ? roundTo(node.loss, 3) : 0,
       accuracy: node.accuracy !== null ? roundTo(node.accuracy, 1) : 0,
       latencyMs: node.latency !== null ? Math.round(node.latency) : 0,
+      bandwidthMbps: node.bandwidth !== null ? roundTo(node.bandwidth, 1) : undefined,
       samplesCount: node.samplesCount ?? 0,
     };
   });
@@ -301,6 +349,7 @@ function buildPointFromMockState(
   const avgCpu = Math.round(pool.reduce((sum, c) => sum + c.cpuUsage, 0) / count);
   const avgRam = Math.round(pool.reduce((sum, c) => sum + c.ramUsage, 0) / count);
   const avgLatency = Math.round(pool.reduce((sum, c) => sum + c.latencyMs, 0) / count);
+  const avgBandwidth = averageNullable(pool.map(readClientBandwidth), 1);
 
   const baselineError = 44.2;
   const errorDrift = (amberVal - baselineError) / 100;
@@ -311,6 +360,7 @@ function buildPointFromMockState(
   );
 
   const selected = clients.find((c) => c.id === selectedClientId) ?? null;
+  const selectedBw = readClientBandwidth(selected);
 
   return {
     round,
@@ -318,10 +368,11 @@ function buildPointFromMockState(
     globalLoss,
     globalAccuracy,
     convergenceError: roundTo(tealVal, 1),
+    modelParams: null,
     avgCpu,
     avgRam,
     avgLatency,
-    avgBandwidth: null,
+    avgBandwidth,
     activeNodes: activeClients.length,
     totalNodes: clients.length,
     selectedNodeLoss: selected ? roundTo(selected.loss, 3) : null,
@@ -329,30 +380,50 @@ function buildPointFromMockState(
     selectedNodeCpu: selected ? selected.cpuUsage : null,
     selectedNodeRam: selected ? selected.ramUsage : null,
     selectedNodeLatency: selected ? selected.latencyMs : null,
-    selectedNodeBandwidth: null,
+    selectedNodeBandwidth: selectedBw !== null ? roundTo(selectedBw, 1) : null,
     incidents: incidents.filter((inc) => inc.round === round),
   };
 }
 
 function buildInitialMockHistory(
-  clients: EdgeClientNode[],
+  seedClients: EdgeClientNode[],
+  seedRound: number,
   selectedClientId: string | null,
-  roundCount: number,
   amberSeries: TelemetryPoint[],
   tealSeries: TelemetryPoint[],
   incidents: SecurityIncident[],
 ): TelemetryHistoryPoint[] {
   const history: TelemetryHistoryPoint[] = [];
+  const activePool = seedClients.filter((c) => c.status !== 'isolated');
+  const pool = activePool.length > 0 ? activePool : seedClients;
+  const count = Math.max(1, pool.length);
+
+  const seedAvgLoss = pool.reduce((sum, c) => sum + c.loss, 0) / count;
+  const seedAvgAcc = pool.reduce((sum, c) => sum + c.accuracy, 0) / count;
+  const seedAvgCpu = pool.reduce((sum, c) => sum + c.cpuUsage, 0) / count;
+  const seedAvgRam = pool.reduce((sum, c) => sum + c.ramUsage, 0) / count;
+  const seedAvgLatency = pool.reduce((sum, c) => sum + c.latencyMs, 0) / count;
+  const seedAvgBw = averageNullable(pool.map(readClientBandwidth), 1);
+
+  const selected = seedClients.find((c) => c.id === selectedClientId) ?? null;
+  const selectedBw = readClientBandwidth(selected);
+  const nodeSeed = selected ? hashClientSeed(selected.id) : 0;
+
+  const lossOffset = selected ? selected.loss - seedAvgLoss : 0;
+  const accOffset = selected ? selected.accuracy - seedAvgAcc : 0;
+  const cpuOffset = selected ? selected.cpuUsage - seedAvgCpu : 0;
+  const ramOffset = selected ? selected.ramUsage - seedAvgRam : 0;
+  const latOffset = selected ? selected.latencyMs - seedAvgLatency : 0;
 
   for (let i = 0; i < amberSeries.length; i += 1) {
     const pt = amberSeries[i];
     const tealPt = tealSeries[i] ?? pt;
 
-    if (pt.round === roundCount) {
+    if (pt.round === seedRound) {
       history.push(
         buildPointFromMockState(
           pt.round,
-          clients,
+          seedClients,
           selectedClientId,
           pt.value,
           tealPt.value,
@@ -360,13 +431,26 @@ function buildInitialMockHistory(
         ),
       );
     } else {
-      const progress = (pt.round - 1) / Math.max(1, roundCount - 1);
+      const progress = Math.max(
+        0,
+        Math.min(1, (pt.round - 1) / Math.max(1, seedRound - 1)),
+      );
+      const damp = 1 - progress;
+      const nodeWave = Math.sin(pt.round * 1.15 + nodeSeed * 0.17) * damp;
+      const nodeWaveCos = Math.cos(pt.round * 0.85 + nodeSeed * 0.23) * damp;
+
       const histLoss = roundTo(0.46 - progress * 0.21 + Math.sin(pt.round) * 0.012, 3);
       const histAcc = roundTo(78.5 + progress * 11.5 + Math.cos(pt.round) * 0.6, 1);
       const histCpu = Math.round(62 + Math.sin(pt.round * 0.9) * 11);
       const histRam = Math.round(74 + Math.cos(pt.round * 0.7) * 8);
       const histLatency = Math.round(22 + Math.sin(pt.round * 1.1) * 7);
-      const selected = clients.find((c) => c.id === selectedClientId) ?? null;
+      const histBw =
+        seedAvgBw !== null
+          ? roundTo(
+              Math.max(0.1, seedAvgBw + Math.sin(pt.round * 0.8) * Math.min(8, seedAvgBw * 0.08) * damp),
+              1,
+            )
+          : null;
 
       history.push({
         round: pt.round,
@@ -374,18 +458,32 @@ function buildInitialMockHistory(
         globalLoss: histLoss,
         globalAccuracy: histAcc,
         convergenceError: roundTo(tealPt.value, 1),
+        modelParams: null,
         avgCpu: histCpu,
         avgRam: histRam,
         avgLatency: histLatency,
-        avgBandwidth: null,
-        activeNodes: clients.filter((c) => c.status !== 'isolated').length,
-        totalNodes: clients.length,
-        selectedNodeLoss: selected ? roundTo(histLoss * 0.96, 3) : null,
-        selectedNodeAcc: selected ? roundTo(Math.min(99, histAcc + 1.2), 1) : null,
-        selectedNodeCpu: selected ? Math.min(98, histCpu + 4) : null,
-        selectedNodeRam: selected ? Math.min(98, histRam + 3) : null,
-        selectedNodeLatency: selected ? Math.max(5, histLatency + 2) : null,
-        selectedNodeBandwidth: null,
+        avgBandwidth: histBw,
+        activeNodes: activePool.length,
+        totalNodes: seedClients.length,
+        selectedNodeLoss: selected
+          ? roundTo(Math.max(0.02, histLoss + lossOffset + nodeWave * 0.025), 3)
+          : null,
+        selectedNodeAcc: selected
+          ? roundTo(Math.max(0, Math.min(100, histAcc + accOffset - nodeWave * 1.4)), 1)
+          : null,
+        selectedNodeCpu: selected
+          ? Math.max(5, Math.min(100, Math.round(histCpu + cpuOffset + nodeWave * 5)))
+          : null,
+        selectedNodeRam: selected
+          ? Math.max(10, Math.min(100, Math.round(histRam + ramOffset + nodeWaveCos * 4)))
+          : null,
+        selectedNodeLatency: selected
+          ? Math.max(1, Math.round(histLatency + latOffset + nodeWaveCos * 3))
+          : null,
+        selectedNodeBandwidth:
+          selected && selectedBw !== null
+            ? roundTo(Math.max(0.1, selectedBw + nodeWave * Math.min(6, selectedBw * 0.08)), 1)
+            : null,
         incidents: incidents.filter((inc) => inc.round === pt.round),
       });
     }
@@ -471,10 +569,14 @@ export function useTelemetryMetrics({
   const mockHistory = useMemo<TelemetryHistoryPoint[]>(() => {
     if (mode !== 'mock') return [];
 
+    const seedRecord = mockState.records[0];
+    const seedClients = seedRecord?.clients ?? clients;
+    const seedRound = seedRecord?.round ?? roundCount;
+
     const baseHistory = buildInitialMockHistory(
-      clients,
+      seedClients,
+      seedRound,
       selectedClientId,
-      roundCount,
       amberSeries,
       tealSeries,
       incidents,
@@ -500,21 +602,14 @@ export function useTelemetryMetrics({
     return Array.from(byRound.values())
       .sort((a, b) => a.round - b.round)
       .slice(-MAX_HISTORY_POINTS);
-  }, [
-    mode,
-    mockState.records,
-    clients,
-    selectedClientId,
-    roundCount,
-    amberSeries,
-    tealSeries,
-    incidents,
-  ]);
+  }, [mode, mockState.records, clients, selectedClientId, roundCount, amberSeries, tealSeries, incidents]);
+
   /* ==================== LIVE WEBSOCKET MODE ==================== */
   const [liveState, setLiveState] = useState<LiveTelemetryState>(EMPTY_LIVE_STATE);
   const roundBucketsRef = useRef(new Map<number, MutableRoundBucket>());
   const latestNodeStatesRef = useRef(new Map<number, NodeRoundSnapshot>());
   const latestRoundRef = useRef<number | null>(null);
+  const latestModelParamsRef = useRef<number | null>(null);
   const flushTimerRef = useRef<number | null>(null);
 
   const commitLiveState = useCallback(() => {
@@ -528,6 +623,7 @@ export function useTelemetryMetrics({
       .map((b) => ({
         round: b.round,
         totalNodesHint: b.totalNodesHint,
+        modelParams: b.modelParams,
         nodes: Array.from(b.nodes.values()).map((n) => ({ ...n })),
         activeCount: b.activeNodesSet.size,
         roundEnd: b.roundEnd ? { ...b.roundEnd } : null,
@@ -542,6 +638,7 @@ export function useTelemetryMetrics({
       buckets: bucketsSnapshot,
       latestNodes: latestNodesSnapshot,
       latestRound: latestRoundRef.current,
+      latestModelParams: latestModelParamsRef.current,
     });
   }, []);
 
@@ -577,6 +674,7 @@ export function useTelemetryMetrics({
     roundBucketsRef.current.clear();
     latestNodeStatesRef.current.clear();
     latestRoundRef.current = null;
+    latestModelParamsRef.current = null;
     setLiveState(EMPTY_LIVE_STATE);
   }, []);
 
@@ -590,6 +688,7 @@ export function useTelemetryMetrics({
         buckets.clear();
         latestNodeStatesRef.current.clear();
         latestRoundRef.current = null;
+        latestModelParamsRef.current = null;
       }
 
       const round = payload.server_round;
@@ -601,6 +700,7 @@ export function useTelemetryMetrics({
           round,
           completed: false,
           totalNodesHint: null,
+          modelParams: null,
           lastTimestamp: payload.timestamp,
           nodes: new Map(),
           activeNodesSet: new Set(),
@@ -620,6 +720,13 @@ export function useTelemetryMetrics({
         const total = readOptionalNumber(m, ['total_nodes']);
         if (total !== null) {
           bucket.totalNodesHint = Math.max(0, Math.round(total));
+        }
+        const paramsCount = readModelParams(m);
+        if (paramsCount !== null) {
+          bucket.modelParams = paramsCount;
+          if (round >= (latestRoundRef.current ?? round)) {
+            latestModelParamsRef.current = paramsCount;
+          }
         }
       } else if (payload.event === 'client_step' && payload.node_id !== null) {
         const nodeId = payload.node_id;
@@ -682,6 +789,13 @@ export function useTelemetryMetrics({
             'num_examples',
             'samples_count',
           ]);
+          const paramsCount = readModelParams(m);
+          if (paramsCount !== null) {
+            bucket.modelParams = paramsCount;
+            if (round >= (latestRoundRef.current ?? round)) {
+              latestModelParamsRef.current = paramsCount;
+            }
+          }
 
           const nextSnap: NodeRoundSnapshot = {
             nodeId,
@@ -726,6 +840,18 @@ export function useTelemetryMetrics({
           'global_accuracy',
           'val_accuracy',
         ]);
+        const convergenceError = readOptionalNumber(m, [
+          'convergence_error',
+          'convergenceError',
+          'conv_error',
+        ]);
+        const paramsCount = readModelParams(m);
+        if (paramsCount !== null) {
+          bucket.modelParams = paramsCount;
+          if (round >= (latestRoundRef.current ?? round)) {
+            latestModelParamsRef.current = paramsCount;
+          }
+        }
         const avgCpu = readOptionalNumber(m, ['avg_cpu', 'cpu_percent', 'cpu', 'cpu_usage']);
         const avgRam = readOptionalNumber(m, ['avg_ram', 'ram_percent', 'ram', 'ram_usage']);
         const avgLatency = readOptionalNumber(m, [
@@ -748,6 +874,8 @@ export function useTelemetryMetrics({
         bucket.roundEnd = {
           globalLoss: rawLoss !== null ? roundTo(rawLoss, 3) : null,
           globalAccuracy: normalizeAccuracy(rawAcc),
+          convergenceError: convergenceError !== null ? roundTo(convergenceError, 1) : null,
+          modelParams: paramsCount,
           avgCpu: avgCpu !== null ? Math.round(avgCpu) : null,
           avgRam: avgRam !== null ? Math.round(avgRam) : null,
           avgLatency: avgLatency !== null ? Math.round(avgLatency) : null,
@@ -830,7 +958,8 @@ export function useTelemetryMetrics({
         roundLabel: `R${bucket.round}`,
         globalLoss: bucket.roundEnd?.globalLoss ?? nodeAvgLoss,
         globalAccuracy: bucket.roundEnd?.globalAccuracy ?? nodeAvgAcc,
-        convergenceError: null,
+        convergenceError: bucket.roundEnd?.convergenceError ?? null,
+        modelParams: bucket.roundEnd?.modelParams ?? bucket.modelParams,
         avgCpu: bucket.roundEnd?.avgCpu ?? nodeAvgCpu,
         avgRam: bucket.roundEnd?.avgRam ?? nodeAvgRam,
         avgLatency: bucket.roundEnd?.avgLatency ?? nodeAvgLatency,
@@ -879,6 +1008,7 @@ export function useTelemetryMetrics({
     liveClients,
     liveIncidents,
     liveRound: liveState.latestRound,
+    liveModelParams: liveState.latestModelParams,
     resolvedSelectedClientId,
     ingestFlEvent,
     resetLiveTelemetry,

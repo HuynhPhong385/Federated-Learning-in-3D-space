@@ -115,6 +115,11 @@ export function SystemMetricsChart({ data, selectedClientLabel }: SystemMetricsC
   const hasBandwidth = data.some((d) =>
     effectiveScope === 'node' ? d.selectedNodeBandwidth != null : d.avgBandwidth != null,
   );
+  const hasNodeData =
+    effectiveScope === 'global' ||
+    (mode === 'compute'
+      ? data.some((d) => d.selectedNodeCpu != null || d.selectedNodeRam != null)
+      : data.some((d) => d.selectedNodeLatency != null || d.selectedNodeBandwidth != null));
 
   return (
     <div className="sim-metric-card">
@@ -198,7 +203,7 @@ export function SystemMetricsChart({ data, selectedClientLabel }: SystemMetricsC
             </div>
           </div>
 
-          {hasBandwidth ? (
+          {hasBandwidth || effectiveScope === 'node' ? (
             <div style={{ textAlign: 'right' }}>
               <span className="dev9-mini-label">
                 {effectiveScope === 'node' ? 'BĂNG THÔNG' : 'BW TB'}
@@ -236,10 +241,25 @@ export function SystemMetricsChart({ data, selectedClientLabel }: SystemMetricsC
           >
             Chờ dữ liệu tài nguyên hệ thống...
           </div>
+        ) : !hasNodeData ? (
+          <div
+            style={{
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 11,
+              color: '#64748b',
+              textAlign: 'center',
+              padding: '0 12px',
+            }}
+          >
+            Chưa có dữ liệu {mode === 'compute' ? 'CPU/RAM' : 'mạng'} hợp lệ cho {selectedClientLabel}
+          </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             {mode === 'compute' ? (
-              <AreaChart data={data} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
+              <AreaChart data={data} margin={{ top: 6, right: 4, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="dev9CpuGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.32} />
@@ -302,7 +322,7 @@ export function SystemMetricsChart({ data, selectedClientLabel }: SystemMetricsC
                 />
               </AreaChart>
             ) : (
-              <ComposedChart data={data} margin={{ top: 6, right: hasBandwidth ? 2 : 4, left: -24, bottom: 0 }}>
+              <ComposedChart data={data} margin={{ top: 6, right: 4, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="dev9LatGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.36} />
@@ -330,7 +350,7 @@ export function SystemMetricsChart({ data, selectedClientLabel }: SystemMetricsC
                     yAxisId="bw"
                     orientation="right"
                     domain={[0, 'auto']}
-                    width={28}
+                    width={32}
                     tick={{ fill: '#34d399', fontSize: 9 }}
                     axisLine={false}
                     tickLine={false}

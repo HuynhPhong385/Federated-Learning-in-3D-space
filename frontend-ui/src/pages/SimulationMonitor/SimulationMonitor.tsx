@@ -119,6 +119,7 @@ export function SimulationMonitor({
   // Chuỗi dữ liệu lịch sử cho 2 biểu đồ Recharts ở HUD bên phải (hỗ trợ cả Mock & Live WS)
   const {
     telemetryHistory,
+    latestPoint,
     liveClients,
     liveIncidents,
     liveRound,
@@ -156,6 +157,9 @@ export function SimulationMonitor({
   const displayRound = telemetryMode === 'live' ? (liveRound ?? 0) : roundCount;
   const effectiveSelectedClientId =
     telemetryMode === 'live' ? resolvedSelectedClientId : selectedClientId;
+  const hudGlobalLoss = latestPoint?.globalLoss ?? null;
+  const hudGlobalAccuracy =
+    telemetryMode === 'live' ? (latestPoint?.globalAccuracy ?? null) : undefined;
 
   const openIncidentCount = activeIncidents.filter((inc) => inc.status === 'active').length;
   const activeFaultCount = injectedFaults.filter((f) => f.status === 'active').length;
@@ -370,7 +374,6 @@ export function SimulationMonitor({
     builtLinks: BuilderLink[],
     algorithm: AggregationAlgorithm,
   ) => {
-    void builtLinks;
     if (algorithm === 'Krum') {
       setDefense('krum');
     }
@@ -381,11 +384,40 @@ export function SimulationMonitor({
       iot: 'amber',
       'non-iid': 'rose',
     };
+    const serverIds = new Set(
+      builtNodes.filter((n) => n.deviceType === 'server').map((n) => n.id),
+    );
 
     const nextClients: EdgeClientNode[] = builtNodes
       .filter((n) => n.deviceType !== 'server')
       .map((n, idx) => {
         const isHeavy = n.deviceType === 'iot';
+        const nodeLinks = builtLinks.filter((l) => l.sourceId === n.id || l.targetId === n.id);
+        const serverLinks = nodeLinks.filter(
+          (l) => serverIds.has(l.sourceId) || serverIds.has(l.targetId),
+        );
+        const relevantLinks = serverLinks.length > 0 ? serverLinks : nodeLinks;
+
+        const bandwidthMbps =
+          relevantLinks.length > 0
+            ? Number(
+                Math.max(
+                  0.1,
+                  relevantLinks.reduce((sum, l) => sum + l.bandwidthMbps, 0) /
+                    relevantLinks.length,
+                ).toFixed(1),
+              )
+            : undefined;
+        const latencyMs =
+          relevantLinks.length > 0
+            ? Math.max(
+                1,
+                Math.round(
+                  relevantLinks.reduce((sum, l) => sum + l.latencyMs, 0) / relevantLinks.length,
+                ),
+              )
+            : Math.round(n.latencyMs);
+
         return {
           id: n.id,
           label: `Client_${idx + 1}`,
@@ -399,7 +431,8 @@ export function SimulationMonitor({
           localEpoch: 1,
           loss: n.deviceType === 'non-iid' ? 0.34 : 0.24,
           accuracy: n.deviceType === 'non-iid' ? 86.5 : 91.2,
-          latencyMs: Math.round(n.latencyMs),
+          latencyMs,
+          bandwidthMbps,
           samplesCount: n.samplesCount,
         };
       });
@@ -679,6 +712,8 @@ export function SimulationMonitor({
               amberSeries={amberSeries}
               tealSeries={tealSeries}
               roundCount={displayRound}
+              globalLoss={hudGlobalLoss}
+              globalAccuracy={hudGlobalAccuracy}
               chartsSlot={
                 <>
                   <LiveConnectionBar

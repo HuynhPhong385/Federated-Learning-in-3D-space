@@ -57,7 +57,7 @@ function TrainingTooltip({ active, payload, scope, selectedClientLabel }: Custom
         <span>Hàm mất mát (Loss):</span>
         <strong>{formatMetric(lossVal, 3)}</strong>
       </div>
-      {pt.convergenceError != null && (
+      {scope === 'global' && pt.convergenceError != null && (
         <div className="dev9-tooltip-row">
           <span className="dev9-dot" style={{ backgroundColor: '#38bdf8' }} />
           <span>Sai số hội tụ:</span>
@@ -98,6 +98,11 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
   const incidentRounds = data.filter((d) => d.incidents.length > 0);
   const accKey = effectiveScope === 'node' ? 'selectedNodeAcc' : 'globalAccuracy';
   const lossKey = effectiveScope === 'node' ? 'selectedNodeLoss' : 'globalLoss';
+  const hasConvergenceError =
+    effectiveScope === 'global' && data.some((d) => d.convergenceError != null);
+  const hasNodeTrainingData =
+    effectiveScope === 'global' ||
+    data.some((d) => d.selectedNodeAcc != null || d.selectedNodeLoss != null);
 
   return (
     <div className="sim-metric-card">
@@ -166,9 +171,24 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
           >
             Chờ dữ liệu huấn luyện...
           </div>
+        ) : !hasNodeTrainingData ? (
+          <div
+            style={{
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 11,
+              color: '#64748b',
+              textAlign: 'center',
+              padding: '0 12px',
+            }}
+          >
+            Chưa có dữ liệu hợp lệ cho {selectedClientLabel}
+          </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 6, right: 2, left: -24, bottom: 0 }}>
+            <ComposedChart data={data} margin={{ top: 6, right: 4, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="dev9AccGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#2dd4bf" stopOpacity={0.36} />
@@ -198,7 +218,7 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
                 yAxisId="loss"
                 orientation="right"
                 domain={[0, 'auto']}
-                width={28}
+                width={32}
                 tick={{ fill: '#fbbf24', fontSize: 9 }}
                 axisLine={false}
                 tickLine={false}
@@ -236,6 +256,21 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
                 isAnimationActive={false}
               />
 
+              {hasConvergenceError && (
+                <Line
+                  yAxisId="acc"
+                  type="monotone"
+                  dataKey="convergenceError"
+                  stroke="#38bdf8"
+                  strokeWidth={1.6}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  activeDot={{ r: 3.5, fill: '#0f172a', stroke: '#38bdf8', strokeWidth: 2 }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              )}
+
               <Line
                 yAxisId="loss"
                 type="monotone"
@@ -259,6 +294,11 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
         <span>
           <i style={{ backgroundColor: '#fbbf24' }} /> Loss
         </span>
+        {hasConvergenceError && (
+          <span>
+            <i style={{ backgroundColor: '#38bdf8' }} /> Sai số hội tụ (%)
+          </span>
+        )}
         <span>
           <i style={{ backgroundColor: '#f43f5e' }} /> Mốc sự cố
         </span>
