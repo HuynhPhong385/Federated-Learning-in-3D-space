@@ -283,6 +283,21 @@ const CENTER_Y = 340;
 const ISO_X = 72;
 const ISO_Y = 41;
 
+let nodeIdCounter = 1;
+let linkIdCounter = 1;
+
+function createNodeId(): string {
+  const id = `node-${Date.now()}-${nodeIdCounter}`;
+  nodeIdCounter += 1;
+  return id;
+}
+
+function createLinkId(sourceId: string, targetId: string): string {
+  const id = `link-${sourceId}-${targetId}-${Date.now()}-${linkIdCounter}`;
+  linkIdCounter += 1;
+  return id;
+}
+
 function toIso(gx: number, gy: number) {
   return {
     x: CENTER_X + (gx - gy) * ISO_X,
@@ -333,7 +348,10 @@ function useEdgeAutoPan({
 }: UseEdgeAutoPanOptions) {
   const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
   const callbackRef = useRef(onAutoPanFrame);
-  callbackRef.current = onAutoPanFrame;
+
+  useEffect(() => {
+    callbackRef.current = onAutoPanFrame;
+  }, [onAutoPanFrame]);
 
   useEffect(() => {
     if (!isDragging) {
@@ -432,8 +450,11 @@ export function TopologyBuilder({
 
   const panOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const panRef = useRef(pan);
-  panRef.current = pan;
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    panRef.current = pan;
+  }, [pan]);
 
   // Theo dõi kích thước khung nhìn thực tế để tính lưới trải dài vô tận theo tầm nhìn
   useEffect(() => {
@@ -582,7 +603,10 @@ export function TopologyBuilder({
     return { gx: originX + 1, gy: originY + 1 };
   };
 
-  const addNodeToCanvas = (deviceType: BuilderDeviceType, targetCell?: { gx: number; gy: number }) => {
+  const addNodeToCanvas = (
+    deviceType: BuilderDeviceType,
+    targetCell?: { gx: number; gy: number },
+  ) => {
     const spec = DEVICE_MAP[deviceType];
     const cell =
       targetCell && !isCellOccupied(targetCell.gx, targetCell.gy)
@@ -594,7 +618,7 @@ export function TopologyBuilder({
     const nextIndex =
       deviceType === 'server' ? existingServers.length + 1 : existingClients.length + 1;
 
-    const newNodeId = `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const newNodeId = createNodeId();
     const newNode: BuilderNode = {
       id: newNodeId,
       label: deviceType === 'server' ? `SERVER_${nextIndex}` : `CLIENT_${nextIndex}`,
@@ -678,7 +702,7 @@ export function TopologyBuilder({
       );
       if (!duplicate) {
         const newLink: BuilderLink = {
-          id: `link-${pendingSourceId}-${node.id}-${Date.now()}`,
+          id: createLinkId(pendingSourceId, node.id),
           sourceId: pendingSourceId,
           targetId: node.id,
           bandwidthMbps: 150,

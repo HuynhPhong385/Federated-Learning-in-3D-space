@@ -32,8 +32,9 @@ export function useEdgeAutoPan({
 }: UseEdgeAutoPanOptions) {
   const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
   const callbackRef = useRef(onAutoPanFrame);
+  useEffect(() => {
   callbackRef.current = onAutoPanFrame;
-
+}, [onAutoPanFrame]);
   useEffect(() => {
     if (!isDragging) {
       pointerPosRef.current = null;

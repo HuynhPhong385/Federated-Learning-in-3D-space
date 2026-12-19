@@ -28,14 +28,18 @@ interface CustomTooltipProps {
   selectedClientLabel?: string;
 }
 
+function formatMetric(value: number | null | undefined, digits: number, suffix = ''): string {
+  return value != null ? `${value.toFixed(digits)}${suffix}` : '--';
+}
+
 function TrainingTooltip({ active, payload, scope, selectedClientLabel }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0 || !payload[0].payload) {
     return null;
   }
 
   const pt = payload[0].payload;
-  const accVal = scope === 'node' && pt.selectedNodeAcc !== null ? pt.selectedNodeAcc : pt.globalAccuracy;
-  const lossVal = scope === 'node' && pt.selectedNodeLoss !== null ? pt.selectedNodeLoss : pt.globalLoss;
+  const accVal = scope === 'node' ? pt.selectedNodeAcc : pt.globalAccuracy;
+  const lossVal = scope === 'node' ? pt.selectedNodeLoss : pt.globalLoss;
 
   return (
     <div className="dev9-tooltip">
@@ -46,18 +50,20 @@ function TrainingTooltip({ active, payload, scope, selectedClientLabel }: Custom
       <div className="dev9-tooltip-row">
         <span className="dev9-dot" style={{ backgroundColor: '#2dd4bf' }} />
         <span>Độ chính xác:</span>
-        <strong>{accVal.toFixed(1)}%</strong>
+        <strong>{formatMetric(accVal, 1, '%')}</strong>
       </div>
       <div className="dev9-tooltip-row">
         <span className="dev9-dot" style={{ backgroundColor: '#fbbf24' }} />
         <span>Hàm mất mát (Loss):</span>
-        <strong>{lossVal.toFixed(3)}</strong>
+        <strong>{formatMetric(lossVal, 3)}</strong>
       </div>
-      <div className="dev9-tooltip-row">
-        <span className="dev9-dot" style={{ backgroundColor: '#38bdf8' }} />
-        <span>Sai số hội tụ:</span>
-        <strong>{pt.convergenceError.toFixed(1)}%</strong>
-      </div>
+      {pt.convergenceError != null && (
+        <div className="dev9-tooltip-row">
+          <span className="dev9-dot" style={{ backgroundColor: '#38bdf8' }} />
+          <span>Sai số hội tụ:</span>
+          <strong>{pt.convergenceError.toFixed(1)}%</strong>
+        </div>
+      )}
       {pt.incidents.length > 0 && (
         <div className="dev9-tooltip-alert">
           ⚠ {pt.incidents.length} sự cố ({pt.incidents[0].clientLabel})
@@ -69,28 +75,29 @@ function TrainingTooltip({ active, payload, scope, selectedClientLabel }: Custom
 
 export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetricsChartProps) {
   const [scope, setScope] = useState<'global' | 'node'>('global');
+  const effectiveScope = scope === 'node' && selectedClientLabel ? 'node' : 'global';
 
-  const latest = data[data.length - 1];
-  const prev = data.length > 1 ? data[data.length - 2] : latest;
+  const latest = data.length > 0 ? data[data.length - 1] : null;
+  const prev = data.length > 1 ? data[data.length - 2] : null;
 
   const currentAcc =
-    scope === 'node' && latest?.selectedNodeAcc !== null
-      ? latest.selectedNodeAcc
-      : (latest?.globalAccuracy ?? 0);
+    effectiveScope === 'node'
+      ? (latest?.selectedNodeAcc ?? null)
+      : (latest?.globalAccuracy ?? null);
   const prevAcc =
-    scope === 'node' && prev?.selectedNodeAcc !== null
-      ? prev.selectedNodeAcc
-      : (prev?.globalAccuracy ?? currentAcc);
-  const accDelta = currentAcc - prevAcc;
+    effectiveScope === 'node'
+      ? (prev?.selectedNodeAcc ?? null)
+      : (prev?.globalAccuracy ?? null);
+  const accDelta = currentAcc != null && prevAcc != null ? currentAcc - prevAcc : null;
 
   const currentLoss =
-    scope === 'node' && latest?.selectedNodeLoss !== null
-      ? latest.selectedNodeLoss
-      : (latest?.globalLoss ?? 0);
+    effectiveScope === 'node'
+      ? (latest?.selectedNodeLoss ?? null)
+      : (latest?.globalLoss ?? null);
 
   const incidentRounds = data.filter((d) => d.incidents.length > 0);
-  const accKey = scope === 'node' ? 'selectedNodeAcc' : 'globalAccuracy';
-  const lossKey = scope === 'node' ? 'selectedNodeLoss' : 'globalLoss';
+  const accKey = effectiveScope === 'node' ? 'selectedNodeAcc' : 'globalAccuracy';
+  const lossKey = effectiveScope === 'node' ? 'selectedNodeLoss' : 'globalLoss';
 
   return (
     <div className="sim-metric-card">
@@ -103,14 +110,14 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
         <div className="dev9-chart-tabs">
           <button
             type="button"
-            className={`dev9-chart-tab ${scope === 'global' ? 'is-active' : ''}`}
+            className={`dev9-chart-tab ${effectiveScope === 'global' ? 'is-active' : ''}`}
             onClick={() => setScope('global')}
           >
             Toàn cục
           </button>
           <button
             type="button"
-            className={`dev9-chart-tab ${scope === 'node' ? 'is-active' : ''}`}
+            className={`dev9-chart-tab ${effectiveScope === 'node' ? 'is-active' : ''}`}
             onClick={() => setScope('node')}
             disabled={!selectedClientLabel}
             title={selectedClientLabel ? `Xem riêng ${selectedClientLabel}` : 'Chọn 1 node để xem'}
@@ -125,11 +132,13 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
           <span className="dev9-mini-label">ACCURACY</span>
           <div className="dev9-mini-val-row">
             <strong className="sim-metric-big-num" style={{ color: '#2dd4bf' }}>
-              {currentAcc.toFixed(1)}%
+              {formatMetric(currentAcc, 1, '%')}
             </strong>
-            <span className={`sim-metric-delta ${accDelta >= 0 ? 'is-good' : 'is-bad'}`}>
-              {accDelta >= 0 ? `+${accDelta.toFixed(1)}%` : `${accDelta.toFixed(1)}%`}
-            </span>
+            {accDelta != null && (
+              <span className={`sim-metric-delta ${accDelta >= 0 ? 'is-good' : 'is-bad'}`}>
+                {accDelta >= 0 ? `+${accDelta.toFixed(1)}%` : `${accDelta.toFixed(1)}%`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -137,84 +146,110 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
           <span className="dev9-mini-label">LOSS</span>
           <div className="dev9-mini-val-row" style={{ justifyContent: 'flex-end' }}>
             <strong className="sim-metric-big-num" style={{ color: '#fbbf24' }}>
-              {currentLoss.toFixed(3)}
+              {formatMetric(currentLoss, 3)}
             </strong>
           </div>
         </div>
       </div>
 
       <div style={{ width: '100%', height: 148, minWidth: 0 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
-            <defs>
-              <linearGradient id="dev9AccGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#2dd4bf" stopOpacity={0.36} />
-                <stop offset="95%" stopColor="#2dd4bf" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
+        {data.length === 0 ? (
+          <div
+            style={{
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 11,
+              color: '#64748b',
+            }}
+          >
+            Chờ dữ liệu huấn luyện...
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={data} margin={{ top: 6, right: 2, left: -24, bottom: 0 }}>
+              <defs>
+                <linearGradient id="dev9AccGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#2dd4bf" stopOpacity={0.36} />
+                  <stop offset="95%" stopColor="#2dd4bf" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
 
-            <CartesianGrid stroke="#243047" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#243047" strokeDasharray="3 3" vertical={false} />
 
-            <XAxis
-              dataKey="roundLabel"
-              tick={{ fill: '#64748b', fontSize: 9.5 }}
-              axisLine={{ stroke: '#2d3b55' }}
-              tickLine={false}
-              interval="preserveStartEnd"
-            />
-
-            <YAxis
-              yAxisId="acc"
-              domain={[50, 100]}
-              tick={{ fill: '#64748b', fontSize: 9.5 }}
-              axisLine={false}
-              tickLine={false}
-            />
-
-            <YAxis
-              yAxisId="loss"
-              orientation="right"
-              domain={[0, 1]}
-              hide
-            />
-
-            <Tooltip
-              content={<TrainingTooltip scope={scope} selectedClientLabel={selectedClientLabel} />}
-            />
-
-            {incidentRounds.map((pt) => (
-              <ReferenceLine
-                key={pt.round}
-                yAxisId="acc"
-                x={pt.roundLabel}
-                stroke="#f43f5e"
-                strokeDasharray="3 3"
-                strokeOpacity={0.7}
+              <XAxis
+                dataKey="roundLabel"
+                tick={{ fill: '#64748b', fontSize: 9.5 }}
+                axisLine={{ stroke: '#2d3b55' }}
+                tickLine={false}
+                interval="preserveStartEnd"
               />
-            ))}
 
-            <Area
-              yAxisId="acc"
-              type="monotone"
-              dataKey={accKey}
-              stroke="#2dd4bf"
-              strokeWidth={2}
-              fill="url(#dev9AccGrad)"
-              isAnimationActive={false}
-            />
+              <YAxis
+                yAxisId="acc"
+                domain={[0, 100]}
+                tick={{ fill: '#64748b', fontSize: 9.5 }}
+                axisLine={false}
+                tickLine={false}
+              />
 
-            <Line
-              yAxisId="loss"
-              type="monotone"
-              dataKey={lossKey}
-              stroke="#fbbf24"
-              strokeWidth={2}
-              dot={{ r: 2, fill: '#fbbf24', strokeWidth: 0 }}
-              activeDot={{ r: 4, fill: '#0f172a', stroke: '#fbbf24', strokeWidth: 2 }}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
+              <YAxis
+                yAxisId="loss"
+                orientation="right"
+                domain={[0, 'auto']}
+                width={28}
+                tick={{ fill: '#fbbf24', fontSize: 9 }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(v: number) => (Number.isFinite(v) ? v.toFixed(1) : '')}
+              />
+
+              <Tooltip
+                content={
+                  <TrainingTooltip
+                    scope={effectiveScope}
+                    selectedClientLabel={selectedClientLabel}
+                  />
+                }
+              />
+
+              {incidentRounds.map((pt) => (
+                <ReferenceLine
+                  key={pt.round}
+                  yAxisId="acc"
+                  x={pt.roundLabel}
+                  stroke="#f43f5e"
+                  strokeDasharray="3 3"
+                  strokeOpacity={0.7}
+                />
+              ))}
+
+              <Area
+                yAxisId="acc"
+                type="monotone"
+                dataKey={accKey}
+                stroke="#2dd4bf"
+                strokeWidth={2}
+                fill="url(#dev9AccGrad)"
+                connectNulls={false}
+                isAnimationActive={false}
+              />
+
+              <Line
+                yAxisId="loss"
+                type="monotone"
+                dataKey={lossKey}
+                stroke="#fbbf24"
+                strokeWidth={2}
+                dot={{ r: 2, fill: '#fbbf24', strokeWidth: 0 }}
+                activeDot={{ r: 4, fill: '#0f172a', stroke: '#fbbf24', strokeWidth: 2 }}
+                connectNulls={false}
+                isAnimationActive={false}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
       </div>
 
       <div className="dev9-legend-row">
@@ -222,7 +257,7 @@ export function TrainingMetricsChart({ data, selectedClientLabel }: TrainingMetr
           <i style={{ backgroundColor: '#2dd4bf' }} /> Accuracy (%)
         </span>
         <span>
-          <i style={{ backgroundColor: '#fbbf24' }} /> Loss (0–1)
+          <i style={{ backgroundColor: '#fbbf24' }} /> Loss
         </span>
         <span>
           <i style={{ backgroundColor: '#f43f5e' }} /> Mốc sự cố

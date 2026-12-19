@@ -30,12 +30,14 @@ import type {
   SidebarNavId,
   TelemetryPoint,
 } from '../../types/simulation.types';
+import { useFlWebSocket } from '../../hooks/useFlWebSocket';
 import { useIncidentFeed } from '../../hooks/useIncidentFeed';
-import { useTelemetryMetrics } from '../../hooks/useTelemetryMetrics';
+import { useTelemetryMetrics, type TelemetryMode } from '../../hooks/useTelemetryMetrics';
 import { FaultInjection } from '../FaultInjection/FaultInjection';
 import { IncidentMonitor } from '../IncidentMonitor/IncidentMonitor';
 import { Settings } from '../Settings/Settings';
 import { TopologyBuilder } from '../TopologyBuilder/TopologyBuilder';
+import { LiveConnectionBar } from './components/LiveConnectionBar';
 import { RightHudPanel } from './components/RightHudPanel';
 import { Sidebar } from './components/Sidebar';
 import { SimulationViewport } from './components/SimulationViewport';
@@ -44,6 +46,11 @@ import { TopHeader } from './components/TopHeader';
 import { TopologyPanel } from './components/TopologyPanel';
 import { TrainingMetricsChart } from './components/TrainingMetricsChart';
 import './SimulationMonitor.css';
+
+const DEFAULT_WS_URL =
+  (import.meta.env.VITE_FL_WS_URL as string | undefined) || 'ws://localhost:8000/ws';
+const DEFAULT_WS_TOPIC =
+  (import.meta.env.VITE_FL_WS_TOPIC as string | undefined) || 'fl_events';
 
 interface SimulationMonitorProps {
   session: UserSession;
@@ -68,6 +75,9 @@ export function SimulationMonitor({
   const [activeNav, setActiveNav] = useState<SidebarNavId>('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isTopologyOpen, setIsTopologyOpen] = useState(true);
+
+  const [telemetryMode, setTelemetryMode] = useState<TelemetryMode>('mock');
+  const [wsUrl, setWsUrl] = useState<string>(DEFAULT_WS_URL);
 
   const [clients, setClients] = useState<EdgeClientNode[]>(INITIAL_EDGE_CLIENTS);
   const [selectedClientId, setSelectedClientId] = useState<string | null>('client-1');
@@ -97,27 +107,86 @@ export function SimulationMonitor({
     }
   };
 
-  // Luồng sự cố & tấn công chạy nền theo vòng huấn luyện (kể cả khi đang ở trang khác)
+  // Luồng sự cố & tấn công mock chạy nền theo vòng huấn luyện (tắt evolve khi Live WS)
   const {
-    incidents,
+    incidents: mockIncidents,
     resolveIncident,
     mitigateClientIncidents,
     pushIncidents,
     resolveIncidentsByFaultId,
-  } = useIncidentFeed(clients, roundCount);
-  const openIncidentCount = incidents.filter((inc) => inc.status === 'active').length;
-  const activeFaultCount = injectedFaults.filter((f) => f.status === 'active').length;
+  } = useIncidentFeed(clients, telemetryMode === 'live' ? 0 : roundCount);
 
-  // Chuỗi dữ liệu lịch sử cho 2 biểu đồ Recharts ở HUD bên phải (Dev 9)
-  const { telemetryHistory } = useTelemetryMetrics({
+  // Chuỗi dữ liệu lịch sử cho 2 biểu đồ Recharts ở HUD bên phải (hỗ trợ cả Mock & Live WS)
+  const {
+    telemetryHistory,
+    liveClients,
+    liveIncidents,
+    liveRound,
+    resolvedSelectedClientId,
+    ingestFlEvent,
+    resetLiveTelemetry,
+  } = useTelemetryMetrics({
+    mode: telemetryMode,
     clients,
     selectedClientId,
     roundCount,
     amberSeries,
     tealSeries,
-    incidents,
+    incidents: mockIncidents,
   });
-  const selectedClientLabel = clients.find((c) => c.id === selectedClientId)?.label;
+
+  // Kết nối WebSocket trực tiếp tới middleware (:8000/ws) hoặc mock_telemetry_generator (:8765)
+  const {
+    status: wsStatus,
+    protocol: wsProtocol,
+    lastError: wsLastError,
+    eventCount: wsEventCount,
+    reconnectAttempt: wsReconnectAttempt,
+    reconnectNow: reconnectWs,
+    resetCounters: resetWsCounters,
+  } = useFlWebSocket({
+    enabled: telemetryMode === 'live',
+    url: wsUrl,
+    topic: DEFAULT_WS_TOPIC,
+    onEvent: ingestFlEvent,
+  });
+
+  const activeClients = telemetryMode === 'live' ? liveClients : clients;
+  const activeIncidents = telemetryMode === 'live' ? liveIncidents : mockIncidents;
+  const displayRound = telemetryMode === 'live' ? (liveRound ?? 0) : roundCount;
+  const effectiveSelectedClientId =
+    telemetryMode === 'live' ? resolvedSelectedClientId : selectedClientId;
+
+  const openIncidentCount = activeIncidents.filter((inc) => inc.status === 'active').length;
+  const activeFaultCount = injectedFaults.filter((f) => f.status === 'active').length;
+  const selectedClientLabel = activeClients.find((c) => c.id === effectiveSelectedClientId)?.label;
+
+  const handleChangeTelemetryMode = (nextMode: TelemetryMode) => {
+    if (nextMode === telemetryMode) return;
+    if (nextMode === 'live') {
+      setPlaybackStatus('paused');
+      resetLiveTelemetry();
+      resetWsCounters();
+      setSelectedClientId(null);
+      setTelemetryMode('live');
+    } else {
+      resetLiveTelemetry();
+      resetWsCounters();
+      setTelemetryMode('mock');
+      setSelectedClientId(clients[0]?.id ?? null);
+    }
+  };
+
+  const handleChangeWsUrl = (nextUrl: string) => {
+    resetLiveTelemetry();
+    resetWsCounters();
+    setWsUrl(nextUrl);
+  };
+
+  const handleResetLive = () => {
+    resetLiveTelemetry();
+    resetWsCounters();
+  };
 
   const simRef = useRef({ roundCount, clients, injectedFaults, defense });
   useEffect(() => {
@@ -136,7 +205,11 @@ export function SimulationMonitor({
     // 1. Kiểm tra các kịch bản inject đã hết thời lượng hiệu lực
     const expiredFaults: InjectedFault[] = [];
     const nextFaults: InjectedFault[] = currentFaults.map((f) => {
-      if (f.status === 'active' && f.durationRounds !== null && nextRound >= f.startRound + f.durationRounds) {
+      if (
+        f.status === 'active' &&
+        f.durationRounds !== null &&
+        nextRound >= f.startRound + f.durationRounds
+      ) {
         expiredFaults.push(f);
         return { ...f, status: 'completed', endRound: nextRound };
       }
@@ -173,8 +246,14 @@ export function SimulationMonitor({
 
       const wave = Math.sin(nextRound * 0.7 + idx * 1.3);
       const baseCpu = Math.max(38, Math.min(96, Math.round(70 + wave * 18)));
-      const baseRam = Math.max(55, Math.min(98, Math.round(82 + Math.cos(nextRound * 0.5 + idx) * 12)));
-      const baseLoss = Math.max(0.06, Number((client.loss * 0.985 + Math.abs(wave) * 0.004).toFixed(2)));
+      const baseRam = Math.max(
+        55,
+        Math.min(98, Math.round(82 + Math.cos(nextRound * 0.5 + idx) * 12)),
+      );
+      const baseLoss = Math.max(
+        0.06,
+        Number((client.loss * 0.985 + Math.abs(wave) * 0.004).toFixed(2)),
+      );
       const baseAcc = Math.min(99.2, Number((client.accuracy + 0.14).toFixed(1)));
       const baseLatency = Math.max(
         10,
@@ -182,7 +261,6 @@ export function SimulationMonitor({
       );
       const baseStatus = baseCpu >= 85 || baseRam >= 90 ? 'warning' : 'online';
 
-      // Node bị cô lập thủ công (không phải do dropout inject vừa hết hạn) thì giữ nguyên cô lập
       const hasInjectedDropout = activeFaults.some(
         (f) => f.kind === 'node-dropout' && f.targetClientIds.includes(client.id),
       );
@@ -255,8 +333,9 @@ export function SimulationMonitor({
     });
   }, [resolveIncidentsByFaultId]);
 
+  // Tắt hoàn toàn interval giả lập khi đang ở chế độ Live WS
   useEffect(() => {
-    if (playbackStatus !== 'playing') {
+    if (telemetryMode === 'live' || playbackStatus !== 'playing') {
       return undefined;
     }
 
@@ -266,9 +345,16 @@ export function SimulationMonitor({
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [playbackStatus, speed, advanceSimulationStep]);
+  }, [telemetryMode, playbackStatus, speed, advanceSimulationStep]);
 
   const handleChangePlayback = (nextStatus: PlaybackStatus) => {
+    if (telemetryMode === 'live') {
+      if (nextStatus === 'stopped') {
+        handleResetLive();
+      }
+      return;
+    }
+
     setPlaybackStatus(nextStatus);
     if (nextStatus === 'stopped') {
       setRoundCount(1);
@@ -319,6 +405,9 @@ export function SimulationMonitor({
       });
 
     if (nextClients.length > 0) {
+      resetLiveTelemetry();
+      resetWsCounters();
+      setTelemetryMode('mock');
       setClients(nextClients);
       setSelectedClientId(nextClients[0].id);
       setRoundCount(1);
@@ -349,7 +438,6 @@ export function SimulationMonitor({
     };
 
     setInjectedFaults((prev) => [newFault, ...prev]);
-    // Phản ánh tác động tức thời lên danh sách node để thấy ngay kể cả khi đang Pause
     setClients((prev) =>
       prev.map((client, idx) => {
         if (!newFault.targetClientIds.includes(client.id)) return client;
@@ -357,7 +445,6 @@ export function SimulationMonitor({
         return { ...client, ...impact.patch };
       }),
     );
-    // Đồng bộ ngay sang trang Giám sát sự cố & Tấn công
     pushIncidents(buildIncidentsFromInjection(newFault, clients));
   };
 
@@ -427,9 +514,11 @@ export function SimulationMonitor({
   };
 
   const handleToggleIsolateClient = (clientId: string) => {
+    // Ở chế độ Live WS, trạng thái node do backend quyết định
+    if (telemetryMode === 'live') return;
+
     const target = clients.find((client) => client.id === clientId);
     if (target && target.status !== 'isolated') {
-      // Cô lập node => các sự cố đang mở của node được xem là đã ngăn chặn
       mitigateClientIncidents(clientId);
     }
     setClients((prev) =>
@@ -469,7 +558,7 @@ export function SimulationMonitor({
     setActiveNav('dashboard');
   };
 
-  const warningCount = clients.filter((c) => c.status === 'warning').length;
+  const warningCount = activeClients.filter((c) => c.status === 'warning').length;
 
   return (
     <div className="sim-layout">
@@ -512,10 +601,10 @@ export function SimulationMonitor({
           />
         ) : activeNav === 'incidents' ? (
           <IncidentMonitor
-            clients={clients}
-            incidents={incidents}
-            roundCount={roundCount}
-            playbackStatus={playbackStatus}
+            clients={activeClients}
+            incidents={activeIncidents}
+            roundCount={displayRound}
+            playbackStatus={telemetryMode === 'live' ? 'playing' : playbackStatus}
             onChangePlayback={handleChangePlayback}
             onIsolateClient={handleToggleIsolateClient}
             onResolveIncident={resolveIncident}
@@ -552,22 +641,22 @@ export function SimulationMonitor({
         ) : (
           <div className="sim-workspace">
             <TopologyPanel
-              clients={clients}
-              selectedClientId={selectedClientId}
+              clients={activeClients}
+              selectedClientId={effectiveSelectedClientId}
               onSelectClient={setSelectedClientId}
               isOpen={isTopologyOpen}
             />
 
             <SimulationViewport
-              clients={clients}
-              selectedClientId={selectedClientId}
+              clients={activeClients}
+              selectedClientId={effectiveSelectedClientId}
               onSelectClient={setSelectedClientId}
-              playbackStatus={playbackStatus}
+              playbackStatus={telemetryMode === 'live' ? 'playing' : playbackStatus}
               onChangePlayback={handleChangePlayback}
-              onStepForward={advanceSimulationStep}
+              onStepForward={telemetryMode === 'live' ? () => undefined : advanceSimulationStep}
               speed={speed}
               onChangeSpeed={setSpeed}
-              roundCount={roundCount}
+              roundCount={displayRound}
               zoom={zoom}
               onZoomIn={handleZoomIn}
               onZoomOut={handleZoomOut}
@@ -583,20 +672,36 @@ export function SimulationMonitor({
             />
 
             <RightHudPanel
-              clients={clients}
-              selectedClientId={selectedClientId}
+              clients={activeClients}
+              selectedClientId={effectiveSelectedClientId}
               onSelectClient={setSelectedClientId}
               onToggleIsolateClient={handleToggleIsolateClient}
               amberSeries={amberSeries}
               tealSeries={tealSeries}
-              roundCount={roundCount}
+              roundCount={displayRound}
               chartsSlot={
                 <>
+                  <LiveConnectionBar
+                    mode={telemetryMode}
+                    onChangeMode={handleChangeTelemetryMode}
+                    wsUrl={wsUrl}
+                    onChangeWsUrl={handleChangeWsUrl}
+                    status={wsStatus}
+                    protocol={wsProtocol}
+                    lastError={wsLastError}
+                    eventCount={wsEventCount}
+                    reconnectAttempt={wsReconnectAttempt}
+                    onReconnect={reconnectWs}
+                    onResetLive={handleResetLive}
+                  />
                   <TrainingMetricsChart
                     data={telemetryHistory}
                     selectedClientLabel={selectedClientLabel}
                   />
-                  <SystemMetricsChart data={telemetryHistory} />
+                  <SystemMetricsChart
+                    data={telemetryHistory}
+                    selectedClientLabel={selectedClientLabel}
+                  />
                 </>
               }
             />
