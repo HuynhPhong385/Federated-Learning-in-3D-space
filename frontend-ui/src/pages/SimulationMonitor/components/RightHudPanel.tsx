@@ -1,6 +1,50 @@
-import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import type { EdgeClientNode, TelemetryPoint } from '../../../types/simulation.types';
 import { HudKpiCards } from './HudKpiCards';
+
+const HUD_WIDTH_STORAGE_KEY = 'fl_hud_panel_width';
+const DEFAULT_HUD_WIDTH = 340;
+const MIN_HUD_WIDTH = 312;
+const MAX_HUD_WIDTH = 720;
+const VIEWPORT_RESERVE_PX = 120;
+
+function clampHudWidth(raw: number): number {
+  const viewportMax =
+    typeof window !== 'undefined' ? window.innerWidth - VIEWPORT_RESERVE_PX : MAX_HUD_WIDTH;
+  const upper = Math.max(MIN_HUD_WIDTH, Math.min(MAX_HUD_WIDTH, viewportMax));
+  return Math.round(Math.max(MIN_HUD_WIDTH, Math.min(upper, raw)));
+}
+
+function loadHudWidth(): number | null {
+  try {
+    const raw = window.localStorage.getItem(HUD_WIDTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? clampHudWidth(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveHudWidth(width: number | null): void {
+  try {
+    if (width === null) {
+      window.localStorage.removeItem(HUD_WIDTH_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(HUD_WIDTH_STORAGE_KEY, String(Math.round(width)));
+    }
+  } catch {
+    // bỏ qua nếu trình duyệt chặn localStorage
+  }
+}
 
 interface RightHudPanelProps {
   clients: EdgeClientNode[];
@@ -152,6 +196,94 @@ export function RightHudPanel({
   chartsSlot,
 }: RightHudPanelProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [panelWidth, setPanelWidth] = useState<number | null>(() => loadHudWidth());
+  const [isResizing, setIsResizing] = useState(false);
+
+  const panelRef = useRef<HTMLElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const hasCustomWidth = panelWidth !== null;
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasCustomWidth) return undefined;
+    const handleWindowResize = () => {
+      setPanelWidth((prev) => (prev === null ? null : clampHudWidth(prev)));
+    };
+    window.addEventListener('resize', handleWindowResize);
+    return () => window.removeEventListener('resize', handleWindowResize);
+  }, [hasCustomWidth]);
+
+  const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (isCollapsed || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    dragCleanupRef.current?.();
+
+    const startX = e.clientX;
+    const startWidth =
+      panelRef.current?.getBoundingClientRect().width ?? panelWidth ?? DEFAULT_HUD_WIDTH;
+    let latestWidth = clampHudWidth(startWidth);
+
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
+    setIsResizing(true);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const deltaX = startX - moveEvent.clientX; // kéo sang trái => mở rộng HUD
+      latestWidth = clampHudWidth(startWidth + deltaX);
+      setPanelWidth(latestWidth);
+    };
+
+    const removeListeners = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      dragCleanupRef.current = null;
+    };
+
+    const finishDrag = () => {
+      removeListeners();
+      setIsResizing(false);
+      saveHudWidth(latestWidth);
+    };
+
+    dragCleanupRef.current = removeListeners;
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+  };
+
+  const handleResetWidth = (e: SyntheticEvent) => {
+    if (isCollapsed) return;
+    e.stopPropagation();
+    setPanelWidth(null);
+    saveHudWidth(null);
+  };
+
+  const handleResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (isCollapsed) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const step = e.shiftKey ? 40 : 16;
+    const baseWidth =
+      panelRef.current?.getBoundingClientRect().width ?? panelWidth ?? DEFAULT_HUD_WIDTH;
+    const nextWidth = clampHudWidth(baseWidth + (e.key === 'ArrowLeft' ? step : -step));
+    setPanelWidth(nextWidth);
+    saveHudWidth(nextWidth);
+  };
 
   const activeClients = clients.filter((c) => c.status !== 'isolated');
   const avgLoss =
@@ -183,12 +315,31 @@ export function RightHudPanel({
   return (
     <div className="sim-hud-overlay-anchor">
       <aside
-        className={`sim-hud-panel ${isCollapsed ? 'is-collapsed' : ''}`}
+        ref={panelRef}
+        className={`sim-hud-panel ${isCollapsed ? 'is-collapsed' : ''} ${isResizing ? 'is-resizing' : ''}`}
+        style={!isCollapsed && panelWidth !== null ? { width: `${panelWidth}px` } : undefined}
         aria-label="Bảng thông số hệ thống"
         onPointerDown={stopViewportPropagation}
         onMouseDown={stopViewportPropagation}
         onWheel={stopViewportPropagation}
       >
+        {!isCollapsed && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Kéo để thay đổi chiều rộng HUD"
+            aria-valuemin={MIN_HUD_WIDTH}
+            aria-valuemax={MAX_HUD_WIDTH}
+            aria-valuenow={panelWidth !== null ? Math.round(panelWidth) : DEFAULT_HUD_WIDTH}
+            tabIndex={0}
+            className="sim-hud-resize-handle"
+            title="Kéo trái/phải để đổi chiều rộng (nhấp đúp để đặt lại)"
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={handleResetWidth}
+            onKeyDown={handleResizeKeyDown}
+          />
+        )}
+
         {/* Thanh điều khiển đầu HUD: Tiêu đề + Nút thu gọn/mở rộng */}
         <div className="sim-hud-topbar">
           <div className="sim-hud-topbar-title">

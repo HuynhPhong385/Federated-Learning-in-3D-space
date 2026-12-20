@@ -840,16 +840,6 @@
 }
 
 /* ==================== 5. BẢNG THÔNG SỐ HUD BÊN PHẢI ==================== */
-.sim-hud-panel {
-  width: 332px;
-  flex-shrink: 0;
-  background-color: #1b2437;
-  border-left: 1px solid #2b364d;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-}
-
 .sim-hud-kpis {
   padding: 20px 18px;
   border-bottom: 1px solid #2b364d;
@@ -1272,20 +1262,16 @@
   .sim-topology-panel {
     width: 176px;
   }
-  .sim-hud-panel {
-    width: 290px;
-  }
 }
 
 @media (max-width: 920px) {
   .sim-topology-panel {
     display: none;
   }
-  .sim-hud-panel {
-    width: 260px;
-  }
 }
-/* Wrapper định vị nổi bên phải Viewport, không chặn chuột ở vùng trống */
+
+/* ==================== 6. OVERLAY HUD GLASSMORPHISM & KÉO GIÃN NGANG ==================== */
+/* Wrapper định vị nổi bên phải Workspace, không chặn chuột ở vùng trống */
 .sim-hud-overlay-anchor {
   position: absolute;
   top: 14px;
@@ -1295,18 +1281,24 @@
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
+  max-width: calc(100% - 28px);
   pointer-events: none;
 }
 
 /* Khung chính Glassmorphism */
 .sim-hud-panel {
+  position: relative;
   pointer-events: auto;
-  width: 312px;
+  box-sizing: border-box;
+  width: 340px;
+  min-width: min(312px, 100%);
+  max-width: 100%;
   max-height: 100%;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 12px 12px 12px 14px;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.72);
   backdrop-filter: blur(14px);
@@ -1315,47 +1307,132 @@
   box-shadow:
     0 14px 36px rgba(2, 6, 23, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: width 0.22s ease, background-color 0.22s ease;
+  transition: width 0.22s ease, background-color 0.22s ease, border-color 0.16s ease;
   overflow: hidden;
 }
 
-/* Trạng thái thu gọn: chỉ giữ thanh gọn ở góc trên phải */
+/* Tắt transition khi đang kéo để HUD bám sát con trỏ */
+.sim-hud-panel.is-resizing {
+  transition: none;
+  border-color: rgba(56, 189, 248, 0.52);
+  box-shadow:
+    0 16px 40px rgba(2, 6, 23, 0.62),
+    inset 1px 0 0 rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Trạng thái thu gọn: giữ thanh & hàng KPI gọn trên 1 dòng */
 .sim-hud-panel.is-collapsed {
-  width: 248px;
+  width: 304px;
+  min-width: min(304px, 100%);
+  max-width: 100%;
   max-height: none;
+  padding: 12px;
   background: rgba(15, 23, 42, 0.64);
 }
 
-/* Thanh topbar chứa nút Thu gọn / Mở HUD */
-.sim-hud-topbar {
+/* Thanh kéo đổi chiều rộng ở mép trái HUD (chỉ hiển thị khi mở) */
+.sim-hud-resize-handle {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 10px;
+  z-index: 5;
+  cursor: ew-resize;
+  touch-action: none;
+  background: transparent;
+  outline: none;
+}
+
+.sim-hud-resize-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.16s ease;
+}
+
+.sim-hud-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 3px;
+  height: 44px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background-color: rgba(148, 163, 184, 0.34);
+  transition: background-color 0.16s ease, height 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sim-hud-resize-handle:hover::before,
+.sim-hud-resize-handle:focus-visible::before,
+.sim-hud-panel.is-resizing .sim-hud-resize-handle::before {
+  background-color: rgba(56, 189, 248, 0.55);
+}
+
+.sim-hud-resize-handle:hover::after,
+.sim-hud-resize-handle:focus-visible::after,
+.sim-hud-panel.is-resizing .sim-hud-resize-handle::after {
+  height: 64px;
+  background-color: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+}
+
+/* Thanh topbar chứa tiêu đề + nút Thu gọn / Mở HUD */
+.sim-hud-panel .sim-hud-topbar,
+.sim-hud-panel.is-collapsed .sim-hud-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: nowrap;
   padding-bottom: 6px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
 }
 
-.sim-hud-topbar-title {
-  display: inline-flex;
+.sim-hud-panel .sim-hud-topbar-title {
+  display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   font-size: 11.5px;
   font-weight: 700;
   color: #e2e8f0;
 }
 
-.sim-hud-live-dot {
+.sim-hud-panel .sim-hud-topbar-title > span:not(.sim-hud-live-dot):not(.sim-round-pill) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-hud-panel .sim-hud-live-dot {
   width: 7px;
   height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
   background-color: #38bdf8;
   box-shadow: 0 0 8px #38bdf8;
 }
 
-.sim-hud-collapse-btn {
+.sim-hud-panel .sim-round-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sim-hud-panel .sim-hud-collapse-btn {
   height: 24px;
-  padding: 0 8px;
+  padding: 5px 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.24);
   background: rgba(30, 41, 59, 0.72);
@@ -1369,7 +1446,7 @@
   transition: border-color 0.16s, background-color 0.16s, color 0.16s;
 }
 
-.sim-hud-collapse-btn:hover {
+.sim-hud-panel .sim-hud-collapse-btn:hover {
   border-color: #38bdf8;
   background: rgba(56, 189, 248, 0.16);
   color: #ffffff;
@@ -1378,8 +1455,10 @@
 /* Vùng cuộn độc lập cho biểu đồ & danh sách thiết bị biên */
 .sim-hud-scroll-body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1395,26 +1474,110 @@
   border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
-/* Chế độ KPI rút gọn khi thu nhỏ panel */
-.sim-hud-kpis.is-compact {
+.sim-hud-panel .sim-hud-section,
+.sim-hud-panel .sim-metric-card {
+  min-width: 0;
+}
+
+/* Lưới 3 thẻ KPI giãn đều hết chiều ngang panel, không tràn chữ */
+.sim-hud-panel .sim-hud-kpis,
+.sim-hud-panel.is-collapsed .sim-hud-kpis,
+.sim-hud-panel.is-collapsed .sim-hud-kpis.is-compact {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid #2b364d;
 }
 
-.sim-hud-kpis.is-compact .sim-kpi-item {
-  padding: 6px 7px;
+.sim-hud-panel .sim-hud-kpis .sim-kpi-item {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px 8px;
 }
 
-.sim-hud-kpis.is-compact .sim-kpi-badge {
+/* Mở rộng: nhãn chiếm đủ bề ngang hàng trên, icon tròn + số nằm hàng dưới */
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 5px;
+  row-gap: 4px;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-meta {
+  display: contents;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-label {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge {
+  grid-column: 1;
+  grid-row: 2;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-value {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Thu gọn: ẩn icon, xếp dọc nhãn và số gọn trong khung */
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-badge {
   display: none;
 }
 
-.sim-hud-kpis.is-compact .sim-kpi-label {
-  font-size: 8.5px;
+.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
 }
 
-.sim-hud-kpis.is-compact .sim-kpi-value {
-  font-size: 12.5px;
+.sim-hud-panel .sim-hud-kpis .sim-kpi-label {
+  display: block;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-hud-panel .sim-hud-kpis .sim-kpi-value {
+  display: block;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 900px) {
@@ -1422,12 +1585,10 @@
     top: 10px;
     right: 10px;
     bottom: 10px;
-  }
-
-  .sim-hud-panel {
-    width: 280px;
+    max-width: calc(100% - 20px);
   }
 }
+
 /* ==================== DEV 9: RECHARTS TELEMETRY STYLES ==================== */
 .dev9-chart-tabs {
   display: inline-flex;
@@ -1567,155 +1728,4 @@
   color: #fda4af;
   font-size: 10px;
   font-weight: 600;
-}
-/* === FIX TRÀN CHỮ & XUỐNG DÒNG Ở HEADER / KPI CỦA HUD GIÁM SÁT === */
-.sim-hud-panel {
-  box-sizing: border-box;
-  min-width: 312px;
-  max-width: calc(100vw - 24px);
-}
-
-.sim-hud-panel.is-collapsed {
-  width: 304px;
-  min-width: 304px;
-  max-width: calc(100vw - 24px);
-}
-
-.sim-hud-panel .sim-hud-topbar,
-.sim-hud-panel.is-collapsed .sim-hud-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
-.sim-hud-panel .sim-hud-topbar-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-
-.sim-hud-panel .sim-hud-topbar-title > span:not(.sim-hud-live-dot):not(.sim-round-pill) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sim-hud-panel .sim-hud-live-dot,
-.sim-hud-panel .sim-round-pill,
-.sim-hud-panel .sim-hud-collapse-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.sim-hud-panel .sim-hud-collapse-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
-}
-
-/* Lưới 3 thẻ KPI giãn đều hết chiều ngang panel, không chừa khoảng đệm hụt hai bên */
-.sim-hud-panel .sim-hud-kpis,
-.sim-hud-panel.is-collapsed .sim-hud-kpis,
-.sim-hud-panel.is-collapsed .sim-hud-kpis.is-compact {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  width: 100%;
-  margin: 0;
-  padding: 10px 0;
-  box-sizing: border-box;
-}
-
-.sim-hud-panel .sim-hud-kpis .sim-kpi-item {
-  box-sizing: border-box;
-  min-width: 0;
-  overflow: hidden;
-  padding: 7px 8px;
-}
-
-/* Mở rộng: nhãn chiếm đủ bề ngang hàng trên, icon tròn + số nằm hàng dưới */
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-item {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 5px;
-  row-gap: 4px;
-}
-
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-meta {
-  display: contents;
-}
-
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-label {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge {
-  grid-column: 1;
-  grid-row: 2;
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-badge svg {
-  width: 11px;
-  height: 11px;
-}
-
-.sim-hud-panel .sim-hud-kpis:not(.is-compact) .sim-kpi-value {
-  grid-column: 2;
-  grid-row: 2;
-}
-
-/* Thu gọn: ẩn icon, xếp dọc nhãn và số gọn trong khung */
-.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-}
-
-.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-badge {
-  display: none;
-}
-
-.sim-hud-panel .sim-hud-kpis.is-compact .sim-kpi-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  min-width: 0;
-}
-
-.sim-hud-panel .sim-hud-kpis .sim-kpi-label {
-  display: block;
-  max-width: 100%;
-  font-size: 9px;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sim-hud-panel .sim-hud-kpis .sim-kpi-value {
-  display: block;
-  max-width: 100%;
-  font-size: 13px;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
