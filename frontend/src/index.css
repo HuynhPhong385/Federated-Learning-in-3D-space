@@ -93,6 +93,52 @@ body,
   color: #94a3b8;
 }
 
+.overlay-controls {
+  bottom: 16px;
+  right: 16px;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.controls-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.demo-btn {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.demo-btn:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #f8fafc;
+}
+
+.demo-btn.is-active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+
 @media (max-width: 640px) {
   .overlay-header {
     top: 10px;
@@ -101,6 +147,12 @@ body,
   }
 
   .overlay-legend {
+    bottom: 70px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .overlay-controls {
     bottom: 10px;
     left: 10px;
     right: 10px;

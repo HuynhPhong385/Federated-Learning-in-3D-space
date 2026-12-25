@@ -1,36 +1,49 @@
-import { Grid, Line, useGLTF } from '@react-three/drei';
+import { useEffect, useMemo, useState } from 'react';
+import { Grid, useGLTF } from '@react-three/drei';
 import type { ClientNodeData, ClientStatus, DeviceType } from '../../types/node';
 import { ClientNode } from './ClientNode';
-import { ServerNode } from './ServerNode';
+import { ServerNode, type ServerActivity } from './ServerNode';
 import {
   CLIENT_MODEL_PATHS,
   SERVER_MODEL_PATH,
-  STATUS_COLORS,
 } from './sceneConstants';
+import { BezierTubeLayer } from './vfx/BezierTubeLayer';
+import { ParticleTrailSystem } from './vfx/ParticleTrailSystem';
+import type { DataLinkSpec } from './vfx/curveUtils';
 
 useGLTF.preload(SERVER_MODEL_PATH);
 Object.values(CLIENT_MODEL_PATHS).forEach((path) => useGLTF.preload(path));
 
-const SERVER_POSITION: [number, number, number] = [0, 0, 0];
-const SERVER_LINK_ANCHOR: [number, number, number] = [0, 1.2, 0];
+export type VfxDemoMode = 'mixed' | 'auto' | 'broadcast' | 'upload';
+
+interface SceneContentProps {
+  clients?: ClientNodeData[];
+  serverPosition?: [number, number, number];
+  demoMode?: VfxDemoMode;
+  isPlaying?: boolean;
+  speed?: number;
+}
+
+const DEFAULT_SERVER_POSITION: [number, number, number] = [0, 0, 0];
 const CLIENT_RADIUS = 5.5;
 
-const SHOWCASE_SPECS: {
+const BASE_CLIENT_SPECS: {
   id: string;
   label: string;
   deviceType: DeviceType;
-  status: ClientStatus;
-}[] = [
-  { id: 'c1', label: 'IoT Sensor', deviceType: 'iot', status: 'training' },
-  { id: 'c2', label: 'Mobile Node', deviceType: 'mobile', status: 'uploading' },
-  { id: 'c3', label: 'Edge Box', deviceType: 'edge', status: 'online' },
-  { id: 'c4', label: 'Auto Car', deviceType: 'car', status: 'evaluating' },
-  { id: 'c5', label: 'Edge Gateway', deviceType: 'edge', status: 'failed' },
-  { id: 'c6', label: 'IoT Relay', deviceType: 'iot', status: 'offline' },
-];
-
-const SHOWCASE_CLIENTS: ClientNodeData[] = SHOWCASE_SPECS.map((spec, index) => {
-  const angle = (index / SHOWCASE_SPECS.length) * Math.PI * 2;
+  mixedStatus: ClientStatus;
+  position: [number, number, number];
+}[] = (
+  [
+    { id: 'c1', label: 'IoT Sensor', deviceType: 'iot', mixedStatus: 'training' },
+    { id: 'c2', label: 'Mobile Node', deviceType: 'mobile', mixedStatus: 'uploading' },
+    { id: 'c3', label: 'Edge Box', deviceType: 'edge', mixedStatus: 'online' },
+    { id: 'c4', label: 'Auto Car', deviceType: 'car', mixedStatus: 'evaluating' },
+    { id: 'c5', label: 'Edge Gateway', deviceType: 'edge', mixedStatus: 'failed' },
+    { id: 'c6', label: 'IoT Relay', deviceType: 'iot', mixedStatus: 'offline' },
+  ] as const
+).map((spec, index, list) => {
+  const angle = (index / list.length) * Math.PI * 2;
   const x = Number((Math.cos(angle) * CLIENT_RADIUS).toFixed(2));
   const z = Number((Math.sin(angle) * CLIENT_RADIUS).toFixed(2));
 
@@ -40,11 +53,85 @@ const SHOWCASE_CLIENTS: ClientNodeData[] = SHOWCASE_SPECS.map((spec, index) => {
   };
 });
 
+const AUTO_CYCLE_PHASES: ClientStatus[] = ['training', 'uploading', 'evaluating'];
+
+function resolveClientStatus(
+  mixedStatus: ClientStatus,
+  demoMode: VfxDemoMode,
+  autoPhase: ClientStatus,
+): ClientStatus {
+  if (demoMode === 'mixed') return mixedStatus;
+  if (mixedStatus === 'failed' || mixedStatus === 'offline') {
+    return mixedStatus;
+  }
+  if (demoMode === 'broadcast') return 'training';
+  if (demoMode === 'upload') return 'uploading';
+  return autoPhase;
+}
+
+function getServerActivity(clients: ClientNodeData[]): ServerActivity {
+  if (clients.some((c) => c.status === 'uploading')) return 'aggregating';
+  if (clients.some((c) => c.status === 'training')) return 'broadcasting';
+  return 'idle';
+}
+
 /**
- * Nội dung 3D của mạng Federated Learning GĐ 2:
- * 1 Data Center Server ở tâm, 6 Client thuộc 4 nhóm thiết bị và đường kết nối.
+ * Nội dung 3D của mạng Federated Learning GĐ 3:
+ * Hỗ trợ truyền trực tiếp mảng `clients` từ ngoài hoặc dùng 6 node mẫu theo `demoMode`.
  */
-export function SceneContent() {
+export function SceneContent({
+  clients: externalClients,
+  serverPosition = DEFAULT_SERVER_POSITION,
+  demoMode = 'mixed',
+  isPlaying = true,
+  speed = 1,
+}: SceneContentProps) {
+  const [autoPhaseIndex, setAutoPhaseIndex] = useState(0);
+
+  useEffect(() => {
+    if (externalClients || demoMode !== 'auto' || !isPlaying) return;
+
+    const intervalMs = Math.max(900, Math.round(3200 / speed));
+    const timer = window.setInterval(() => {
+      setAutoPhaseIndex((prev) => (prev + 1) % AUTO_CYCLE_PHASES.length);
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [externalClients, demoMode, isPlaying, speed]);
+
+  const autoPhase = AUTO_CYCLE_PHASES[autoPhaseIndex];
+
+  const resolvedClients = useMemo<ClientNodeData[]>(() => {
+    if (externalClients) return externalClients;
+
+    return BASE_CLIENT_SPECS.map((spec) => ({
+      id: spec.id,
+      label: spec.label,
+      deviceType: spec.deviceType,
+      status: resolveClientStatus(spec.mixedStatus, demoMode, autoPhase),
+      position: spec.position,
+    }));
+  }, [externalClients, demoMode, autoPhase]);
+
+  const serverAnchor: [number, number, number] = useMemo(
+    () => [serverPosition[0], serverPosition[1] + 1.35, serverPosition[2]],
+    [serverPosition],
+  );
+
+  const dataLinks = useMemo<DataLinkSpec[]>(() => {
+    return resolvedClients.map((client) => ({
+      id: client.id,
+      start: serverAnchor,
+      end: [client.position[0], client.position[1] + 0.45, client.position[2]],
+      status: client.status,
+    }));
+  }, [resolvedClients, serverAnchor]);
+
+  const serverActivity = useMemo(
+    () => getServerActivity(resolvedClients),
+    [resolvedClients],
+  );
+
   return (
     <>
       {/* Ánh sáng 3 điểm độc lập, không phụ thuộc HDRI CDN ngoài */}
@@ -65,7 +152,7 @@ export function SceneContent() {
       />
       <directionalLight position={[-8, 6, -8]} intensity={0.45} color="#93c5fd" />
       <pointLight
-        position={[0, 3.2, 0]}
+        position={[serverPosition[0], serverPosition[1] + 3.2, serverPosition[2]]}
         intensity={1.5}
         distance={12}
         color="#818cf8"
@@ -92,35 +179,26 @@ export function SceneContent() {
         infiniteGrid
       />
 
-      <ServerNode position={SERVER_POSITION} />
+      <ServerNode
+        position={serverPosition}
+        activity={serverActivity}
+        isPlaying={isPlaying}
+        speed={speed}
+      />
 
-      {SHOWCASE_CLIENTS.map((client) => {
-        const isInactive =
-          client.status === 'offline' || client.status === 'failed';
-        const clientLinkAnchor: [number, number, number] = [
-          client.position[0],
-          0.45,
-          client.position[2],
-        ];
+      {resolvedClients.map((client) => (
+        <ClientNode
+          key={client.id}
+          id={client.id}
+          deviceType={client.deviceType}
+          status={client.status}
+          position={client.position}
+        />
+      ))}
 
-        return (
-          <group key={client.id}>
-            <ClientNode
-              id={client.id}
-              deviceType={client.deviceType}
-              status={client.status}
-              position={client.position}
-            />
-            <Line
-              points={[SERVER_LINK_ANCHOR, clientLinkAnchor]}
-              color={STATUS_COLORS[client.status]}
-              lineWidth={1.5}
-              transparent
-              opacity={isInactive ? 0.25 : 0.65}
-            />
-          </group>
-        );
-      })}
+      {/* Hiệu ứng đường cong phát sáng (batched) + chuỗi hạt truyền trọng số (InstancedMesh) */}
+      <BezierTubeLayer links={dataLinks} />
+      <ParticleTrailSystem links={dataLinks} isPlaying={isPlaying} speed={speed} />
     </>
   );
 }
