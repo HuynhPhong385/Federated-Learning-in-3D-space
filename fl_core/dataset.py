@@ -24,6 +24,7 @@ def load_raw_dataset(dataset_name: str = "mnist", data_dir: str = "./data"):
 
 
 def partition_indices(
+        
     targets: np.ndarray,
     num_clients: int,
     partition_type: str = "iid",
@@ -33,6 +34,8 @@ def partition_indices(
     rng = np.random.default_rng(seed)
     num_samples = len(targets)
     num_classes = len(np.unique(targets))
+    if num_clients == 1:
+        return [rng.permutation(num_samples).tolist()]
 
     if partition_type.lower() == "iid":
         all_indices = rng.permutation(num_samples)
@@ -91,7 +94,12 @@ class FederatedDatasetPipeline:
         self.val_ratio = val_ratio
 
         self.raw_dataset = load_raw_dataset(self.dataset_name)
-        self.targets = np.array(self.raw_dataset.targets)
+        raw_targets = self.raw_dataset.targets
+        self.targets = (
+            raw_targets.detach().cpu().numpy()
+            if isinstance(raw_targets, torch.Tensor)
+            else np.asarray(raw_targets)
+        )
         self.num_classes = len(np.unique(self.targets))
         self.client_indices = partition_indices(
             self.targets, num_clients, partition_type, alpha, seed

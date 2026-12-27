@@ -1,58 +1,109 @@
-"""Tiny logistic model used to exercise the strategy in the terminal.
-
-Real MNIST / CIFAR partitions belong to phase-1 dataset work. This module
-only needs a few local steps so client metrics (loss, accuracy) are real.
-"""
+"""Bridge between fl_app (Flower Message API) and fl_core (PyTorch + MNIST/CIFAR-10)."""
 
 from __future__ import annotations
 
-import numpy as np
+import torch
+import torch.nn as nn
 
-WEIGHTS = np.array([1.5, -0.8], dtype=np.float64)
+from fl_core.dataset import FederatedDatasetPipeline, load_raw_dataset
+from fl_core.model import SimpleCNN
 
-
-def initial_model() -> list[np.ndarray]:
-    return [np.zeros(2, dtype=np.float64), np.zeros(1, dtype=np.float64)]
-
-
-def local_dataset(partition_id: int, num_examples: int) -> tuple[np.ndarray, np.ndarray]:
-    """Synthetic 2D points. Each partition is shifted so clients are not identical."""
-    rng = np.random.default_rng(partition_id + 11)
-    features = rng.normal(size=(num_examples, 2))
-    features[:, 0] += partition_id * 0.2
-    logits = features @ WEIGHTS + rng.normal(scale=0.25, size=num_examples)
-    labels = (logits > 0).astype(np.float64)
-    return features, labels
+_PIPELINES: dict[tuple, FederatedDatasetPipeline] = {}
 
 
-def _predict(weights: np.ndarray, bias: np.ndarray, features: np.ndarray) -> np.ndarray:
-    scores = features @ weights + bias
-    return 1.0 / (1.0 + np.exp(-np.clip(scores, -20.0, 20.0)))
+def get_device() -> torch.device:
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def ensure_dataset_ready(dataset_name: str = "mnist", data_dir: str = "./data") -> None:
+    """Download dataset once on ServerApp before simulation workers start."""
+    load_raw_dataset(dataset_name=dataset_name, data_dir=data_dir)
+
+
+def create_model(dataset_name: str = "mnist", num_classes: int = 10) -> SimpleCNN:
+    return SimpleCNN(dataset_name=dataset_name, num_classes=num_classes)
+
+
+def load_data(
+    partition_id: int,
+    num_partitions: int,
+    *,
+    dataset_name: str = "mnist",
+    partition_type: str = "non-iid",
+    alpha: float = 0.3,
+    batch_size: int = 32,
+    seed: int = 42,
+):
+    key = (
+        dataset_name.lower(),
+        int(num_partitions),
+        partition_type.lower(),
+        float(alpha),
+        int(batch_size),
+        int(seed),
+    )
+    if key not in _PIPELINES:
+        _PIPELINES[key] = FederatedDatasetPipeline(
+            dataset_name=dataset_name,
+            num_clients=int(num_partitions),
+            partition_type=partition_type,
+            alpha=alpha,
+            batch_size=batch_size,
+            seed=seed,
+        )
+    return _PIPELINES[key].get_client_dataloaders(int(partition_id))
+
+
+def train_model(
+    net: nn.Module,
+    trainloader,
+    *,
+    epochs: int,
+    lr: float,
+    device: torch.device,
+) -> tuple[float, float, int]:
+    """Train locally and return (avg_loss, accuracy_0_to_1, num_examples)."""
+    net.to(device)
+    optimizer = torch.optim.SGD(net.parameters(), lr=lr, momentum=0.9)
+    criterion = nn.CrossEntropyLoss()
+    net.train()
+
+    total_loss, correct, total_samples = 0.0, 0, 0
+    for _ in range(epochs):
+        for images, labels in trainloader:
+            images, labels = images.to(device), labels.to(device)
+            optimizer.zero_grad()
+            outputs = net(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item() * labels.size(0)
+            correct += (outputs.argmax(1) == labels).sum().item()
+            total_samples += labels.size(0)
+
+    denom = max(1, total_samples)
+    return float(total_loss / denom), float(correct / denom), int(len(trainloader.dataset))
 
 
 def evaluate_model(
-    weights: np.ndarray, bias: np.ndarray, features: np.ndarray, labels: np.ndarray
-) -> tuple[float, float]:
-    probs = _predict(weights, bias, features)
-    loss = float(-np.mean(labels * np.log(probs + 1e-8) + (1 - labels) * np.log(1 - probs + 1e-8)))
-    accuracy = float(np.mean((probs >= 0.5) == labels))
-    return loss, accuracy
+    net: nn.Module,
+    valloader,
+    *,
+    device: torch.device,
+) -> tuple[float, float, int]:
+    """Evaluate locally and return (avg_loss, accuracy_0_to_1, num_examples)."""
+    net.to(device)
+    criterion = nn.CrossEntropyLoss()
+    net.eval()
 
+    total_loss, correct, total_samples = 0.0, 0, 0
+    with torch.no_grad():
+        for images, labels in valloader:
+            images, labels = images.to(device), labels.to(device)
+            outputs = net(images)
+            total_loss += criterion(outputs, labels).item() * labels.size(0)
+            correct += (outputs.argmax(1) == labels).sum().item()
+            total_samples += labels.size(0)
 
-def train_local(
-    arrays: list[np.ndarray],
-    features: np.ndarray,
-    labels: np.ndarray,
-    lr: float,
-    epochs: int,
-) -> tuple[list[np.ndarray], float, float]:
-    weights = np.array(arrays[0], dtype=np.float64, copy=True)
-    bias = np.array(arrays[1], dtype=np.float64, copy=True)
-    count = max(len(labels), 1)
-    for _ in range(epochs):
-        probs = _predict(weights, bias, features)
-        error = probs - labels
-        weights -= lr * (features.T @ error) / count
-        bias -= lr * np.array([error.mean()])
-    loss, accuracy = evaluate_model(weights, bias, features, labels)
-    return [weights, bias], loss, accuracy
+    denom = max(1, total_samples)
+    return float(total_loss / denom), float(correct / denom), int(len(valloader.dataset))

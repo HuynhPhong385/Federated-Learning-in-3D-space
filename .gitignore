@@ -1,10 +1,4 @@
-<<<<<<< HEAD
 venv/
-.venv/
-__pycache__/
-*.pyc
-data/
-=======
 .venv/
 __pycache__/
 *.py[cod]
@@ -14,4 +8,4 @@ dist/
 build/
 .flwr/
 artifacts/
->>>>>>> origin/feat/fl-monitoring
+data/

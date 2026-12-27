@@ -10,6 +10,9 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
     "flwr[simulation]>=1.36.0",
     "numpy>=2.0.2",
+    "torch>=2.2.0",
+    "torchvision>=0.17.0",
+    "psutil>=5.9.0",
 ]
 
 [project.optional-dependencies]
@@ -27,32 +30,14 @@ clientapp = "fl_app.client_app:app"
 
 [tool.flwr.app.config]
 num-server-rounds = 2
-lr = 0.3
-local-epochs = 3
-num-examples = 48
+lr = 0.01
+local-epochs = 1
+dataset-name = "mnist"
+partition-type = "non-iid"
+dirichlet-alpha = 0.3
+batch-size = 32
+num-clients = 10
 event-log = "artifacts/fl_events.jsonl"
-
-
-#######################################################################
-# CONFIGURATION MIGRATION NOTICE:
-#
-# What was previously called "federation config" for SuperLink
-# connections in pyproject.toml has been renamed and moved.
-#
-# These settings are now **SuperLink connection configuration**
-# and are defined in the Flower configuration file.
-#
-# The entries below are commented out intentionally and are kept
-# only as a migration reference.
-#
-# Docs: https://flower.ai/docs/framework/ref-flower-configuration.html
-#######################################################################
-
-# [tool.flwr.federations]
-# default = "local-simulation"
-
-# [tool.flwr.federations.local-simulation]
-# options.num-supernodes = 4
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
