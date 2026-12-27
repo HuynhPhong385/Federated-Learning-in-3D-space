@@ -1,11 +1,21 @@
+import asyncio
 import json
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from models import TOPICS, check_payload
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    reset_state()
+    task = asyncio.create_task(flush_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 
 # cho Frontend o cong khac goi duoc (CORS)
 app.add_middleware(
@@ -18,13 +28,45 @@ app.add_middleware(
 clients = []
 # moi topic co 1 danh sach client 
 subscribers = {}
-for t in TOPICS:
-    subscribers[t] = []
+
+# ---- cau hinh throttling ----
+FLUSH_INTERVAL = 0.1
+MAX_BUFFER = 5000
+SEND_TIMEOUT = 1.0
+IMMEDIATE_TOPICS = ["control"]
+
+buffers = {}
+client_mode = {}
+stats = {}
+start_time = time.time()
+
+
+def reset_state():
+    global clients, subscribers, buffers, client_mode, stats, start_time
+    clients = []
+    subscribers = {}
+    buffers = {}
+    client_mode = {}
+    for t in TOPICS:
+        subscribers[t] = []
+        buffers[t] = {}
+    stats = {
+        "received": 0,
+        "coalesced": 0,
+        "dropped": 0,
+        "flushes": 0,
+        "frames_sent": 0,
+        "events_sent": 0,
+    }
+    start_time = time.time()
+
+
+reset_state()
 
 def make_message(msg_type, topic=None, payload=None):
     # cau truc message chung 
     return {
-        "type": msg_type,        # welcome / ack / event / error
+        "type": msg_type,
         "topic": topic,
         "ts": int(time.time() * 1000),
         "payload": payload,
@@ -32,24 +74,97 @@ def make_message(msg_type, topic=None, payload=None):
 
 
 def remove_client(ws):
-    # xoa client khoi danh sach chung va khoi tat ca topic
+
     if ws in clients:
         clients.remove(ws)
     for t in subscribers:
         if ws in subscribers[t]:
             subscribers[t].remove(ws)
+    client_mode.pop(ws, None)
 
-async def publish(topic, payload):
-    # gui payload cho moi client , tra ve so client nhan duoc
-    msg = make_message("event", topic, payload)
-    count = 0
-    for ws in list(subscribers[topic]):
+#Bo dem (buffer)
+def make_key(event):
+    return (event["event"], event["server_round"], event["node_id"],
+            event["phase"], event["status"])
+
+def add_to_buffer(topic, data):
+    buf = buffers[topic]
+
+    if topic == "fl_events":
+        key = make_key(data)
+    else:
+        key = ("khac", stats["received"])
+
+    if key in buf:
+        stats["coalesced"] += 1
+    elif len(buf) >= MAX_BUFFER:
+        for k in buf:
+            if k[0] == "client_step":
+                del buf[k]
+                stats["dropped"] += 1
+                break
+
+    buf[key] = data
+
+#Gui xuong client
+
+async def send_texts(ws, texts, n_events):
+    try:
+        for text in texts:
+            await asyncio.wait_for(ws.send_text(text), timeout=SEND_TIMEOUT)
+    except Exception:
+        remove_client(ws)
+        return
+    stats["frames_sent"] += len(texts)
+    stats["events_sent"] += n_events
+
+
+async def send_events(topic, events):
+    subs = list(subscribers[topic])
+    if not subs or not events:
+        return
+
+    jobs = []
+
+    batch_clients = [ws for ws in subs if client_mode.get(ws) == "batch"]
+    if batch_clients:
+        text = json.dumps(make_message("batch", topic, events))
+        for ws in batch_clients:
+            jobs.append(send_texts(ws, [text], len(events)))
+
+    event_clients = [ws for ws in subs if client_mode.get(ws) != "batch"]
+    if event_clients:
+        texts = [json.dumps(make_message("event", topic, e)) for e in events]
+        for ws in event_clients:
+            jobs.append(send_texts(ws, texts, len(events)))
+
+    await asyncio.gather(*jobs)
+
+
+async def flush_loop():
+    loop = asyncio.get_running_loop()
+    next_tick = loop.time()
+    while True:
+        next_tick += FLUSH_INTERVAL
+        await asyncio.sleep(max(0, next_tick - loop.time()))
         try:
-            await ws.send_json(msg)
-            count += 1
-        except Exception:
-            remove_client(ws)   # client da mat ket noi
-    return count
+            for topic in TOPICS:
+                if buffers[topic]:
+                    events = list(buffers[topic].values())
+                    buffers[topic] = {}
+                    stats["flushes"] += 1
+                    await send_events(topic, events)
+        except Exception as e:
+            print("loi flush:", e)
+
+
+async def handle_publish(topic, data):
+    stats["received"] += 1
+    if topic in IMMEDIATE_TOPICS:
+        await send_events(topic, [data])
+        return "sent"
+    add_to_buffer(topic, data)
+    return "queued"
 
 #- REST -
 @app.get("/health")
@@ -63,6 +178,14 @@ async def get_topics():
         info[t] = len(subscribers[t])
     return {"clients": len(clients), "topics": info}
 
+@app.get("/stats")
+async def get_stats():
+    info = dict(stats)
+    info["buffered_now"] = {t: len(buffers[t]) for t in TOPICS}
+    info["flush_interval_ms"] = int(FLUSH_INTERVAL * 1000)
+    info["uptime_s"] = round(time.time() - start_time, 1)
+    return info
+
 @app.post("/publish/{topic}")
 async def publish_rest(topic: str, payload: dict):
     if topic not in TOPICS:
@@ -72,11 +195,10 @@ async def publish_rest(topic: str, payload: dict):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-    delivered = await publish(topic, data)
-    print("publish", topic, "->", delivered, "client")
-    return {"topic": topic, "delivered": delivered}
+    status = await handle_publish(topic, data)
+    return {"topic": topic, "status": status, "subscribers": len(subscribers[topic])}
 
-# ---------------- WebSocket ----------------
+#WebSocket
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
@@ -87,8 +209,7 @@ async def websocket_endpoint(ws: WebSocket):
     try:
         while True:
             text = await ws.receive_text()
-
-            # doc JSON, sai thi bao loi
+            
             try:
                 msg = json.loads(text)
                 action = msg["action"]
@@ -106,6 +227,11 @@ async def websocket_endpoint(ws: WebSocket):
                 continue
 
             if action == "subscribe":
+                mode = msg.get("mode", "event")
+                if mode not in ("event", "batch"):
+                    await ws.send_json(make_message("error", topic, "mode phai la event hoac batch"))
+                    continue
+                client_mode[ws] = mode
                 if ws not in subscribers[topic]:
                     subscribers[topic].append(ws)
                 print("subscribe", topic)
@@ -122,7 +248,7 @@ async def websocket_endpoint(ws: WebSocket):
                 except ValueError as e:
                     await ws.send_json(make_message("error", topic, str(e)))
                     continue
-                await publish(topic, data)
+                await handle_publish(topic, data)
 
             else:
                 await ws.send_json(make_message("error", None, "Action khong hop le"))

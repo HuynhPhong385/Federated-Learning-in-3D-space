@@ -1,8 +1,15 @@
 import time
+import pytest
 from fastapi.testclient import TestClient
 from main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def chay_lifespan():
+    with client:
+        yield
 
 
 def make_event(event="client_step", phase="train", status="training", node_id=0):
@@ -85,7 +92,7 @@ def test_client_subscribe_nhan_duoc_message():
         ws.send_json({"action": "subscribe", "topic": "fl_events"})
         ws.receive_json()   # ack
         r = client.post("/publish/fl_events", json=make_event(node_id=3))
-        assert r.json()["delivered"] == 1
+        assert r.json()["subscribers"] == 1
         msg = ws.receive_json()
         assert msg["type"] == "event"
         assert msg["payload"]["node_id"] == 3
@@ -95,7 +102,7 @@ def test_client_khong_subscribe_thi_khong_nhan():
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
         r = client.post("/publish/fl_events", json=make_event())
-        assert r.json()["delivered"] == 0
+        assert r.json()["subscribers"] == 0
 
 
 def test_unsubscribe():
@@ -106,7 +113,7 @@ def test_unsubscribe():
         ws.send_json({"action": "unsubscribe", "topic": "fl_events"})
         ws.receive_json()
         r = client.post("/publish/fl_events", json=make_event())
-        assert r.json()["delivered"] == 0
+        assert r.json()["subscribers"] == 0
 
 
 def test_hai_client_cung_nhan():
@@ -116,7 +123,7 @@ def test_hai_client_cung_nhan():
             ws.send_json({"action": "subscribe", "topic": "fl_events"})
             ws.receive_json()
         r = client.post("/publish/fl_events", json=make_event())
-        assert r.json()["delivered"] == 2
+        assert r.json()["subscribers"] == 2
 
 
 def test_ws_publish_sai_schema_tra_error():
