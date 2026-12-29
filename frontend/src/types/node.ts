@@ -1,3 +1,5 @@
+export type Vec3 = [number, number, number];
+
 export type DeviceType = 'iot' | 'mobile' | 'edge' | 'car';
 
 export type ClientStatus =
@@ -15,5 +17,7 @@ export interface ClientNodeData {
   label: string;
   deviceType: DeviceType;
   status: NodeStatus;
-  position: [number, number, number];
+  position: Vec3;
+  latencyMs?: number;
+  clusterId?: string;
 }

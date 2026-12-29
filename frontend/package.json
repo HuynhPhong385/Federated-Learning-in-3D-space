@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "test:layouts": "node --test tests/layouts.test.ts",
     "generate:models": "node scripts/generateModels.mjs"
   },
   "dependencies": {
